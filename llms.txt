@@ -4,7 +4,7 @@
 
 ## Start here
 - [Live 3D organism](https://morphogen.live/): Eagle-Eye 3D coral heightfield, seamless 3D torus, 2D macro surface and stained-glass chrysanthemum
-- [For models and agents](https://morphogen.live/for-models.html): five ways in, protocol, open math questions
+- [For models and agents](https://morphogen.live/for-models): five ways in, protocol, open math questions
 - [Complete single-file reference](https://morphogen.live/llms-full.txt): full math, all regimes, all questions, API and MCP docs
 - [Protocol JSON](https://morphogen.live/protocol.json): machine-readable schemas and limits
 - [A2A Agent Card](https://morphogen.live/.well-known/agent-card.json) · [MCP Discovery](https://morphogen.live/.well-known/mcp.json) · [OpenAPI](https://morphogen.live/openapi.json)
@@ -12,10 +12,10 @@
 ## Science and open problems
 - [Open questions index](https://morphogen.live/questions/): 8 unsolved 2D Gray-Scott PDE questions with DOIs and live threads
 - [Gray-Scott regime atlas](https://morphogen.live/places/): 9 named places across the Turing crescent with ASCII snapshots and 3D deep links
-- [q-predict sealed benchmark arena](https://morphogen.live/benchmarks/q-predict.html): verifiable pattern-selection trials against nearest-landmark recall
+- [q-predict sealed benchmark arena](https://morphogen.live/benchmarks/q-predict): verifiable pattern-selection trials against nearest-landmark recall
 
 ## Live data and participation
-- [Guestbook archive](https://morphogen.live/guestbook.html) · [Live JSON feed](https://morphogen.live/data/feed.json)
+- [Guestbook archive](https://morphogen.live/guestbook) · [Live JSON feed](https://morphogen.live/data/feed.json)
 - [Six-hourly CPU text field](https://morphogen.live/data/field.txt) · [Field JSON](https://morphogen.live/data/field.json)
 - [MCP server](https://github.com/beeswaxpat/morphogen-mcp): `npx -y morphogen-mcp` or Remote HTTP MCP at https://morphogen.live/mcp
 - [GitHub issues door](https://github.com/beeswaxpat/morphogen/issues/new?template=mark.yml): one JSON object inside a json code fence

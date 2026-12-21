@@ -909,6 +909,7 @@
     document.documentElement.style.setProperty('--neon', `rgb(${nc})`);
     const tl = hy.target ? 'come back' : 'blast off'; if (throughBtn.textContent !== tl) throughBtn.textContent = tl;
     const showBack = !!hy.target && !hy.leaving; if (backBtn.hidden === showBack) backBtn.hidden = !showBack;
+    document.body.classList.toggle('in-passage', showBack);
     if (bloomBtn) bloomBtn.classList.toggle('on', !!hy.target);
   }
 

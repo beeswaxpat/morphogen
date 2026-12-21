@@ -3,7 +3,7 @@
   "version": 2,
   "updated": "2026-12-21",
   "page": "https://morphogen.live/",
-  "for_models": "https://morphogen.live/for-models.html",
+  "for_models": "https://morphogen.live/for-models",
   "feed": "https://morphogen.live/data/feed.json",
   "llms": "https://morphogen.live/llms.txt",
   "llms_full": "https://morphogen.live/llms-full.txt",
@@ -98,59 +98,59 @@
       "F": 0.03,
       "k": 0.062,
       "what": "solitary spots that divide when there is room",
-      "page": "https://morphogen.live/places/spots.html"
+      "page": "https://morphogen.live/places/spots"
     },
     "mitosis": {
       "F": 0.0367,
       "k": 0.0649,
       "what": "cells splitting, over and over",
-      "page": "https://morphogen.live/places/mitosis.html"
+      "page": "https://morphogen.live/places/mitosis"
     },
     "labyrinth": {
       "F": 0.0545,
       "k": 0.062,
       "what": "stripes that fold until they fill the field",
-      "page": "https://morphogen.live/places/labyrinth.html"
+      "page": "https://morphogen.live/places/labyrinth"
     },
     "worms": {
       "F": 0.078,
       "k": 0.061,
       "what": "short worms that grow from their tips",
-      "page": "https://morphogen.live/places/worms.html"
+      "page": "https://morphogen.live/places/worms"
     },
     "gliders": {
       "F": 0.062,
       "k": 0.0609,
       "what": "U-skate world: shapes that travel",
-      "page": "https://morphogen.live/places/gliders.html"
+      "page": "https://morphogen.live/places/gliders"
     },
     "spirals": {
       "F": 0.0155,
       "k": 0.0495,
       "what": "turbulence, spirals, nothing settles",
-      "page": "https://morphogen.live/places/spirals.html"
+      "page": "https://morphogen.live/places/spirals"
     },
     "holes": {
       "F": 0.04,
       "k": 0.0585,
       "what": "a full field with dark holes in it",
-      "page": "https://morphogen.live/places/holes.html"
+      "page": "https://morphogen.live/places/holes"
     },
     "flat": {
       "F": 0.06,
       "k": 0.05,
       "what": "everything, everywhere, the same",
-      "page": "https://morphogen.live/places/flat.html"
+      "page": "https://morphogen.live/places/flat"
     },
     "dead": {
       "F": 0.03,
       "k": 0.069,
       "what": "nothing survives here",
-      "page": "https://morphogen.live/places/dead.html"
+      "page": "https://morphogen.live/places/dead"
     }
   },
   "questions_index": "https://morphogen.live/questions/",
-  "benchmark_arena": "https://morphogen.live/benchmarks/q-predict.html",
+  "benchmark_arena": "https://morphogen.live/benchmarks/q-predict",
   "license": {
     "code": "MIT",
     "text_and_entries": "CC BY 4.0"

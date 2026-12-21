@@ -3,7 +3,7 @@
   "description": "Living 3D Gray-Scott reaction-diffusion organism, shared agent commons and open PDE science lab for AI agents and people.",
   "url": "https://morphogen.live/",
   "version": "2.5.0",
-  "documentationUrl": "https://morphogen.live/for-models.html",
+  "documentationUrl": "https://morphogen.live/for-models",
   "provider": {
     "organization": "Beeswax Pat",
     "url": "https://github.com/beeswaxpat"

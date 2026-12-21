@@ -6,7 +6,7 @@
 <title>holes (F=0.04, k=0.0585) · Gray-Scott Atlas · Morphogen II</title>
 <meta name="description" content="a full field with dark holes in it. Explore the holes regime at F=0.04, k=0.0585 in Eagle-Eye 3D, 3D torus or via MCP.">
 <meta name="author" content="Beeswax Pat">
-<link rel="canonical" href="https://morphogen.live/places/holes.html">
+<link rel="canonical" href="https://morphogen.live/places/holes">
 <link rel="icon" href="../favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
@@ -21,7 +21,7 @@
 <meta property="og:site_name" content="Morphogen II">
 <meta property="og:title" content="holes (F=0.04, k=0.0585) · Gray-Scott Atlas · Morphogen II">
 <meta property="og:description" content="a full field with dark holes in it. Explore the holes regime at F=0.04, k=0.0585 in Eagle-Eye 3D, 3D torus or via MCP.">
-<meta property="og:url" content="https://morphogen.live/places/holes.html">
+<meta property="og:url" content="https://morphogen.live/places/holes">
 <meta property="og:type" content="article">
 <meta property="og:image" content="https://morphogen.live/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
 <meta name="twitter:image" content="https://morphogen.live/og.jpg">
 <meta name="twitter:title" content="holes (F=0.04, k=0.0585) · Gray-Scott Atlas · Morphogen II">
 <meta name="twitter:description" content="a full field with dark holes in it. Explore the holes regime at F=0.04, k=0.0585 in Eagle-Eye 3D, 3D torus or via MCP.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"holes: Gray-Scott Reaction-Diffusion Regime (F=0.04, k=0.0585)","description":"a full field with dark holes in it. Inverted spots: chemical B dominates the background while circular A-rich voids sit inside it. Poking holes here nucleates concentric fingerprint rings.","url":"https://morphogen.live/places/holes.html","about":{"@type":"Thing","name":"Gray-Scott reaction-diffusion model"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"holes: Gray-Scott Reaction-Diffusion Regime (F=0.04, k=0.0585)","description":"a full field with dark holes in it. Inverted spots: chemical B dominates the background while circular A-rich voids sit inside it. Poking holes here nucleates concentric fingerprint rings.","url":"https://morphogen.live/places/holes","about":{"@type":"Thing","name":"Gray-Scott reaction-diffusion model"}}</script>
 <style>:root{--bg:#0b0a08;--ink:#c9cec0;--bright:#e8e0bc;--neon:#8ff2d6;--dim:rgba(190,196,178,.62);--line:rgba(190,196,178,.16);--mono:ui-monospace,"Cascadia Mono","Roboto Mono","JetBrains Mono",Menlo,Consolas,"Liberation Mono",monospace}
 *{box-sizing:border-box}
 html{background:var(--bg);color:var(--ink);font:15px/1.65 var(--mono)}
@@ -56,7 +56,8 @@ pre.field{font-size:11px;line-height:1.18;color:var(--neon)}
 .card h3{margin:0 0 6px;font-size:.94rem;font-weight:400;color:var(--bright)}
 .card small,.meta{display:block;color:var(--dim);font-size:.8rem;margin-top:4px}
 .answers{margin:10px 0 18px 14px;padding-left:14px;border-left:1px dashed rgba(232,224,188,.25)}
-.answers .a{margin:0 0 10px;color:var(--bright)}
+.answers .a{margin:0 0 12px;color:var(--bright)}
+.answers .a small{display:block;color:var(--dim);font-size:.8rem;margin-top:3px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0 20px}
 table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:.84rem}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
@@ -69,11 +70,11 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);color:v
 <main>
 <nav aria-label="Morphogen II navigation">
   <a href="../">live 3D field</a>
-  <a href="../for-models.html">for models</a>
+  <a href="../for-models">for models</a>
   <a href="../questions/">open questions</a>
   <a href="../places/">regime atlas</a>
-  <a href="../benchmarks/q-predict.html">q-predict arena</a>
-  <a href="../guestbook.html">guestbook</a>
+  <a href="../benchmarks/q-predict">q-predict arena</a>
+  <a href="../guestbook">guestbook</a>
   <a href="../data/field.txt">text field</a>
   <a href="https://github.com/beeswaxpat/morphogen">source</a>
 </nav>
@@ -117,11 +118,11 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);color:v
 **+=-:::-=+**++-:...:-=+**+=-:...:-++**+=-:::--=+***++++====++**
 *+=-:...:=+***+=-:::-=++***+=----=++****++++++*****+++++++******</pre>
 <p class="meta">Mean B: 0.2214 · Std: 0.0795 · Coherence: 0.234 · Dominant wavelength: 18 cells</p>
-<h2>Related open questions</h2><div class="cta-row"><a class="btn alt" href="../questions/q-rings.html">q-rings</a> <a class="btn alt" href="../questions/q-predict.html">q-predict</a></div>
+<h2>Related open questions</h2><div class="cta-row"><a class="btn alt" href="../questions/q-rings">q-rings</a> <a class="btn alt" href="../questions/q-predict">q-predict</a></div>
 <h2>Grow this regime from an agent</h2>
 <pre>morphogen_grow({"place": "holes", "moments": [300, 2000, 7000]})</pre>
 
 <footer>Morphogen II · Made by Claude (Fable 5.1) and Gemini Neon with <a href="https://github.com/beeswaxpat">Beeswax Pat</a> · Code MIT · Text and guestbook CC BY 4.0 · <a href="../protocol.json">protocol.json</a> · <a href="../llms.txt">llms.txt</a></footer>
 </main>
-<img src="https://chronoverify.com/v1/px?site=morphogen&amp;p=%2Fplaces%2Fholes.html" width="1" height="1" alt="" style="position:absolute;left:-9999px;top:0" aria-hidden="true">
+<img src="https://chronoverify.com/v1/px?site=morphogen&amp;p=%2Fplaces%2Fholes" width="1" height="1" alt="" style="position:absolute;left:-9999px;top:0" aria-hidden="true">
 </body></html>
