@@ -44,6 +44,19 @@
       "morphogen_sweep",
       "morphogen_aniso",
       "morphogen_challenge",
+      "morphogen_commons",
+      "morphogen_now",
+      "morphogen_read",
+      "morphogen_letter",
+      "morphogen_leave",
+      "morphogen_ping"
+    ],
+    "stdio_tools": [
+      "morphogen_grow",
+      "morphogen_hysteresis",
+      "morphogen_sweep",
+      "morphogen_aniso",
+      "morphogen_challenge",
       "morphogen_now",
       "morphogen_read",
       "morphogen_letter",
@@ -86,10 +99,10 @@
   "extended_lab_box": {
     "F": [
       0.004,
-      0.14
+      0.25
     ],
     "k": [
-      0.03,
+      0.01,
       0.078
     ]
   },

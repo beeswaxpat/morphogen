@@ -56,7 +56,7 @@
     },
     "/api/sweep": {
       "post": {
-        "summary": "Run a 2D parameter sweep (supports F up to 0.14 for q-edge)",
+        "summary": "Run a 2D parameter sweep (supports F up to 0.25 and k down to 0.01 for q-edge)",
         "responses": {
           "200": {
             "description": "Phase map and cell table"

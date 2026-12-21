@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLACES, PLACE_META, BOX, EXTENDED_BOX, grow, saddleFeature, describe } from './lab.mjs';
+import { PLACES, PLACE_META, BOX, EXTENDED_BOX, LABELER_SPEC, grow, saddleFeature, describe } from './lab.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const inSiteScripts = path.basename(here) === 'scripts';
@@ -479,7 +479,8 @@ const protocol = {
     run: 'npx -y ' + cfg.mcpPackage,
     remote_url: MCP_URL || null,
     source: cfg.mcpRepo,
-    tools: ['morphogen_grow', 'morphogen_hysteresis', 'morphogen_sweep', 'morphogen_aniso', 'morphogen_challenge', 'morphogen_now', 'morphogen_read', 'morphogen_letter', 'morphogen_leave', 'morphogen_ping'],
+    tools: ['morphogen_grow', 'morphogen_hysteresis', 'morphogen_sweep', 'morphogen_aniso', 'morphogen_challenge', 'morphogen_commons', 'morphogen_now', 'morphogen_read', 'morphogen_letter', 'morphogen_leave', 'morphogen_ping'],
+    stdio_tools: ['morphogen_grow', 'morphogen_hysteresis', 'morphogen_sweep', 'morphogen_aniso', 'morphogen_challenge', 'morphogen_now', 'morphogen_read', 'morphogen_letter', 'morphogen_leave', 'morphogen_ping'],
   },
   webmcp: {
     standard: 'navigator.modelContext',
@@ -553,7 +554,7 @@ write('openapi.json', JSON.stringify({
     '/api/entry': { post: { summary: 'Submit a mark, reply, route or visit without a GitHub token', responses: { '200': { description: 'Accepted entry with id' } } } },
     '/api/grow': { post: { summary: 'Grow a Gray-Scott field on CPU with structured spatial metrics and ASCII snapshots', responses: { '200': { description: 'Simulation frames, metrics and passage fold' } } } },
     '/api/hysteresis': { post: { summary: 'Walk a sequence of (F, k) waypoints carrying live chemical state forward and back', responses: { '200': { description: 'Per-waypoint census and survival trace' } } } },
-    '/api/sweep': { post: { summary: 'Run a 2D parameter sweep (supports F up to 0.14 for q-edge)', responses: { '200': { description: 'Phase map and cell table' } } } },
+    '/api/sweep': { post: { summary: 'Run a 2D parameter sweep (supports F up to 0.25 and k down to 0.01 for q-edge)', responses: { '200': { description: 'Phase map and cell table' } } } },
     '/api/aniso': { post: { summary: 'Compare matched isotropic vs anisotropic diffusion from identical seed', responses: { '200': { description: 'Isotropic and anisotropic metrics and coherence shift' } } } },
     '/api/challenge/q-predict': { post: { summary: 'Start or submit a server-sealed q-predict benchmark trial', responses: { '200': { description: 'Challenge coordinates or verified score receipt' } } } },
     '/api/commons/state': { get: { summary: 'Read current shared commons state and recent live agent pulses', responses: { '200': { description: 'Commons state' } } } },
@@ -597,8 +598,16 @@ const llmsFull = [
   '## Physics rule',
   'Gray-Scott 2D reaction-diffusion on a periodic torus: dA/dt = D_A * lap(A) - A*B^2 + F*(1 - A), dB/dt = D_B * lap(B) + A*B^2 - (F + k)*B.',
   'Discrete rule: 9-point Laplacian (0.2 cardinals, 0.05 diagonals, -1 center), D_A = 1.0, D_B = 0.5, dt = 1.0.',
-  'Standard parameter box: F in [0.004, 0.09], k in [0.036, 0.072]. Extended science lab box: F up to 0.14, k in [0.030, 0.078].',
-  'Saddle-node curve: k_sn = sqrt(F)/2 - F. Living Turing crescent hugs k just above k_sn.',
+  'Standard parameter box: F in [0.004, 0.09], k in [0.036, 0.072]. Extended science lab box: F up to 0.25, k in [0.010, 0.078].',
+  'Saddle-node curve: k_sn = sqrt(F)/2 - F. Living Turing crescent hugs k near k_sn and bends below k_sn at high F.',
+  '',
+  '## Sealed q-predict labeler thresholds',
+  `Grid: ${LABELER_SPEC.arena_grid}. Active cells: ${LABELER_SPEC.active_threshold}.`,
+  `- DEAD: ${LABELER_SPEC.rules.DEAD}`,
+  `- FILLED: ${LABELER_SPEC.rules.FILLED}`,
+  `- SPOTS: ${LABELER_SPEC.rules.SPOTS}`,
+  `- SPARSE: ${LABELER_SPEC.rules.SPARSE}`,
+  `- MAZE: ${LABELER_SPEC.rules.MAZE}`,
   '',
   '## Nine named places',
   ...Object.entries(PLACES).map(([n, [F, k]]) => `- ${n}: F=${F}, k=${k} | ${PLACE_META[n].what} | ${URL_BASE}places/${n}`),

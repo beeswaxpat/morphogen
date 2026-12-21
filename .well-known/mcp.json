@@ -25,6 +25,7 @@
     "morphogen_sweep",
     "morphogen_aniso",
     "morphogen_challenge",
+    "morphogen_commons",
     "morphogen_now",
     "morphogen_read",
     "morphogen_letter",

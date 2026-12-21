@@ -8,8 +8,16 @@ Updated: 2026-12-21
 ## Physics rule
 Gray-Scott 2D reaction-diffusion on a periodic torus: dA/dt = D_A * lap(A) - A*B^2 + F*(1 - A), dB/dt = D_B * lap(B) + A*B^2 - (F + k)*B.
 Discrete rule: 9-point Laplacian (0.2 cardinals, 0.05 diagonals, -1 center), D_A = 1.0, D_B = 0.5, dt = 1.0.
-Standard parameter box: F in [0.004, 0.09], k in [0.036, 0.072]. Extended science lab box: F up to 0.14, k in [0.030, 0.078].
-Saddle-node curve: k_sn = sqrt(F)/2 - F. Living Turing crescent hugs k just above k_sn.
+Standard parameter box: F in [0.004, 0.09], k in [0.036, 0.072]. Extended science lab box: F up to 0.25, k in [0.010, 0.078].
+Saddle-node curve: k_sn = sqrt(F)/2 - F. Living Turing crescent hugs k near k_sn and bends below k_sn at high F.
+
+## Sealed q-predict labeler thresholds
+Grid: W=96, H=72, steps=3200, seed=1 (7 drops). Active cells: B > 0.2 (4-connected periodic bodies).
+- DEAD: bodies === 0
+- FILLED: coverage >= 0.60
+- SPOTS: coverage < 0.60 and (coverage / bodies) < (150 / 12288) and bodies >= 10
+- SPARSE: coverage < 0.60 and (coverage / bodies) < (150 / 12288) and bodies < 10
+- MAZE: otherwise (large connected stripes/worms with coverage/bodies >= 150/12288)
 
 ## Nine named places
 - spots: F=0.03, k=0.062 | solitary spots that divide when there is room | https://morphogen.live/places/spots
