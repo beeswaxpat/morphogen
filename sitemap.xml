@@ -1,5 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://beeswaxpat.github.io/morphogen/</loc><lastmod>2026-09-22</lastmod></url>
-  <url><loc>https://beeswaxpat.github.io/morphogen/for-models.html</loc><lastmod>2026-10-01</lastmod></url>
+  <url><loc>https://morphogen.live/</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/for-models.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/places/</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/benchmarks/q-predict.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/guestbook.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-mitosis.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-chaos.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-predict.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-hysteresis.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-rings.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-alive.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-edge.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-aniso.html</loc><lastmod>2026-10-11</lastmod></url>
+  <url><loc>https://morphogen.live/questions/q-memory.html</loc><lastmod>2026-09-09</lastmod></url>
+  <url><loc>https://morphogen.live/places/spots.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/places/mitosis.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/places/labyrinth.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/places/worms.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/places/gliders.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/places/spirals.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/places/holes.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/places/flat.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://morphogen.live/places/dead.html</loc><lastmod>2026-12-21</lastmod></url>
 </urlset>

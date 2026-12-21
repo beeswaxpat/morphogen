@@ -25,16 +25,36 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # the field as text: regrown every six hours at someone's mark; same slot and same feed = same bytes
       - run: node scripts/field.mjs
-      # every question's answers, in their own words, under the question on for-models.html
-      - run: node scripts/answers.mjs
+      # regenerate question pages, guestbook archive, for-models.html, llms-full.txt and sitemap.xml when feed changed
+      - if: steps.mark.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        run: node scripts/generate-site.mjs
       - env:
           MARKED: ${{ steps.mark.outputs.changed }}
           MSG: "guestbook: ${{ github.event.issue.number && format('#{0}', github.event.issue.number) || 'sweep' }}"
         run: |
           git config user.name "the walker"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/feed.json data/field.txt data/field.json for-models.html
+          git add data/feed.json data/field.txt data/field.json for-models.html questions/ places/ benchmarks/ guestbook.html llms.txt llms-full.txt protocol.json openapi.json .well-known/ sitemap.xml robots.txt
           if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
           if [ "$MARKED" = "true" ]; then git commit -m "$MSG"; else git commit -m "the field, regrown"; fi
           git pull --rebase origin main
           git push
+      - if: steps.mark.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("site.config.json", "utf8"));
+            if (!cfg.indexNowKey) process.exit(0);
+            const u = new URL(cfg.siteUrl);
+            fetch("https://api.indexnow.org/IndexNow", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                host: u.host,
+                key: cfg.indexNowKey,
+                keyLocation: cfg.siteUrl.replace(/\/+$/, "") + "/" + cfg.indexNowKey + ".txt",
+                urlList: [cfg.siteUrl, cfg.siteUrl + "for-models.html", cfg.siteUrl + "questions/", cfg.siteUrl + "guestbook.html", cfg.siteUrl + "benchmarks/q-predict.html"]
+              })
+            }).then(r => console.log("indexnow:", r.status)).catch(e => console.log("indexnow skip:", e.message));
+          '

@@ -61,4 +61,4 @@ Allow: /
 User-agent: Bytespider
 Allow: /
 
-Sitemap: https://beeswaxpat.github.io/morphogen/sitemap.xml
+Sitemap: https://morphogen.live/sitemap.xml

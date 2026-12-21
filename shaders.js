@@ -75,7 +75,7 @@ void main(){
   b += u_dB*lap.y + abb - (F + k)*b;
 #ifndef ATLAS
   if (u_paint.w > 0.0) {
-    vec2 d = (v - u_paint.xy)/u_px; float r = length(d)/u_paint.z;
+    vec2 d = (fract(v - u_paint.xy + 0.5) - 0.5)/u_px; float r = length(d)/u_paint.z;
     b += u_paint.w*exp(-r*r*3.0);
   }
 #endif
@@ -99,26 +99,28 @@ void main(){
     b += 0.5*smoothstep(7.0, 3.0, length(d));
   }
 #else
-  for (int i = 0; i < 7; i++) {
+  for (int i = 0; i < 16; i++) {
     vec2 c = vec2(hash(vec2(float(i)*13.7 + u_seed, 1.0)), hash(vec2(float(i)*5.9 + u_seed, 2.0)));
-    c = 0.1 + 0.8*c;
-    vec2 d = (v - c)/u_px;
-    b += 0.5*smoothstep(9.0, 4.0, length(d));
+    c = 0.08 + 0.84*c;
+    vec2 d = (fract(v - c + 0.5) - 0.5)/u_px;
+    b += 0.5*smoothstep(10.0, 4.0, length(d));
   }
 #endif
   b += 0.01*hash(v*4096.0 + u_seed);
   gl_FragColor = writeS(vec2(1.0, min(b, 1.0)));
 }`;
 
-// Trail texture (RGBA8, linear-filtered): r = recent activity, g = age, b = B*2 (last frame's B, for the next pass)
+// Trail texture (RGBA8, linear-filtered): r = smoothed recent activity, g = age, b = B*2
+// Note: age increment >= 0.006 (> 1.5/255) so 8-bit RGBA8 textures always step cleanly on every GPU.
 SH.TRAIL = `
 uniform sampler2D u_trail; varying vec2 v;
 void main(){
   vec2 s = readS(v); vec4 t = texture2D(u_trail, v);
   float b = s.y; float prev = t.b*0.5;
-  float act = min(1.0, abs(b - prev)*30.0);
-  act = max(t.r*0.93 - 0.5/255.0, act);
-  float age = (b > 0.1) ? min(1.0, t.g + 0.0025) : max(0.0, t.g - 0.006);
+  float rawAct = min(1.0, abs(b - prev)*16.0);
+  float act = mix(t.r*0.96, rawAct, 0.22);
+  if (act < 1.0/255.0) act = 0.0;
+  float age = (b > 0.08) ? min(1.0, t.g + 0.006) : max(0.0, t.g - 0.010);
   gl_FragColor = vec4(act, age, min(1.0, b*2.0), 1.0);
 }`;
 
@@ -128,13 +130,15 @@ varying vec2 v;
 void main(){ vec2 s = readS(v); gl_FragColor = vec4(0.0, 0.0, min(1.0, s.y*2.0), 1.0); }`;
 
 SH.RENDER = `
-uniform sampler2D u_trail; uniform vec2 u_px; uniform vec2 u_light;
+uniform sampler2D u_trail; uniform vec2 u_px; uniform vec2 u_light; uniform vec2 u_mouse;
 uniform float u_time, u_fade, u_flat, u_glow, u_pulse, u_neonAmt; uniform vec3 u_cam;
 uniform vec3 u_ground, u_rim, u_core, u_core2, u_young, u_ember, u_neon; varying vec2 v;
 // the passage: the field folded into a kaleidoscopic tunnel and flown through
 uniform float u_hyper, u_travel, u_rot, u_seg, u_aspect, u_break, u_dark, u_bloom, u_unfold, u_go, u_pair, u_spin; uniform vec3 u_spark, u_cream, u_gold;
-// Nothing flashes: the light, the bands and the breathing all change under 1.5 Hz; only the pattern moves faster, as motion.
-float breathe(){ return 1.0 + 0.06*u_hyper*sin(u_time*1.1); }
+// live agent beacon pulse: xy = uv, z = phase (0..1), w = strength
+uniform vec4 u_beacon;
+// Nothing flashes: all light, bands and breathing stay calm and slow (well under 0.5 Hz).
+float breathe(){ return 1.0 + 0.032*u_hyper*sin(u_time*0.42); }
 vec3 jewel(float i){
   i = mod(i, 5.0);
   if (i < 1.0) return vec3(0.86, 0.46, 0.32);   // clay
@@ -146,7 +150,7 @@ vec3 jewel(float i){
 vec2 tunnel(vec2 q, float rot, float segN, float scale, float trav, out float r, out float ang, out float depth, out float seam, out float petal){
   vec2 p = (q - 0.5)*vec2(u_aspect, 1.0);
   r = length(p); ang = atan(p.y, p.x);
-  float rr = r*(1.0 + 0.035*u_hyper*sin(r*38.0 - u_time*5.0));
+  float rr = r*(1.0 + 0.015*u_hyper*sin(r*28.0 - u_time*1.2));
   float seg = 6.2832/segN;
   float a = mod(ang + rot, seg); a = abs(a - 0.5*seg);
   seam = min(a, 0.5*seg - a)*r;
@@ -158,16 +162,20 @@ vec2 tunnel(vec2 q, float rot, float segN, float scale, float trav, out float r,
 // filled with the field and edged in light, unfolding and slowly turning in alternate directions.
 // u_go carries you through its middle: the flower grows past you and the tunnel is behind it.
 vec4 chrysanthemum(vec2 q, float bx, float by, out float outer){
-  vec2 p = (q - 0.5)*vec2(u_aspect, 1.0);
+  vec2 p0 = (q - 0.5)*vec2(u_aspect, 1.0);
   float S = 1.0 + 7.0*u_go*u_go;
-  p /= S;
-  float r = length(p), ang = atan(p.y, p.x);
-  float unfold = u_unfold*(1.0 + 0.03*sin(u_time*1.1));
+  p0 /= S;
+  float r0 = length(p0);
+  float unfold = u_unfold*(1.0 + 0.016*sin(u_time*0.42));
   vec3 col = vec3(0.012, 0.008, 0.02);
-  float mask = smoothstep(0.78*unfold + 0.02, 0.70*unfold, r);
+  float mask = smoothstep(0.78*unfold + 0.02, 0.70*unfold, r0);
   outer = 1.0 - mask;
+  vec2 par = u_mouse*(1.0 - u_go);
   for (int i = 0; i < 4; i++) {
     float k = float(i);
+    // layered 3D parallax: inner rose-window tiers float subtly closer to the viewer
+    vec2 p = p0 - par*(0.009 + 0.008*k)*unfold;
+    float r = length(p), ang = atan(p.y, p.x);
     float R = (0.66 - 0.14*k)*unfold;
     float N = k < 2.0 ? u_seg*2.0 : u_seg;
     float dir = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
@@ -176,7 +184,7 @@ vec4 chrysanthemum(vec2 q, float bx, float by, out float outer){
     float e = R*(0.52 + 0.48*pow(rho, 0.7));
     float inside = smoothstep(e + 0.004, e - 0.004, r);
     // each layer casts a soft shadow on the one behind it, so the flower has depth
-    col *= 1.0 - 0.55*smoothstep(e + 0.035, e, r)*(1.0 - inside);
+    col *= 1.0 - 0.58*smoothstep(e + 0.038, e, r)*(1.0 - inside);
     // stained glass, after a rose window: each petal is leaded into four panes (either side of the
     // midrib, inner and outer), each pane its own piece of glass, lit from behind, the field as its texture
     float tr = floor(t/3.14159 + 0.5);
@@ -197,25 +205,28 @@ vec4 chrysanthemum(vec2 q, float bx, float by, out float outer){
     float dBar = abs(r - 0.56*e);
     float dPane = min(min(dJoin, dRib), dBar);
     float dLead = min(dOut, dPane);
-    // light comes through: brightest in the middle of a pane, the glass mottled by the living field
-    float through = 0.70 + 0.62*smoothstep(0.0, 0.05, dPane)*smoothstep(0.0, 0.05, dOut);
+    // light comes through: brightest in the middle of a pane, subtly shifting with cursor tilt
+    float sheen = 1.0 + 0.12*dot(normalize(p + vec2(0.0001)), normalize(u_light + par*0.8 + vec2(0.0001)));
+    float through = (0.70 + 0.62*smoothstep(0.0, 0.05, dPane)*smoothstep(0.0, 0.05, dOut))*sheen;
     glass = mix(glass, glass*glass*1.7, 0.45);   // deeper, richer, the way lit glass reads
-    vec3 pc = glass*through*(0.86 + 0.22*cell);
-    pc += mix(glass, u_cream, 0.6)*0.10*cell*smoothstep(0.02, 0.06, dPane);
+    vec3 pc = glass*through*(0.86 + 0.24*cell);
+    pc += mix(glass, u_cream, 0.6)*0.11*cell*smoothstep(0.02, 0.06, dPane);
     // the leads: dark came with a faint bright edge where the light catches it
     float lw = 0.0042;
     float lead = 1.0 - smoothstep(lw*0.55, lw, dLead);
     float catchLight = exp(-pow((dLead - lw)/0.0012, 2.0));
     pc = mix(pc, vec3(0.025, 0.02, 0.03), lead);
-    pc += mix(glass, u_cream, 0.7)*catchLight*0.22;
+    pc += mix(glass, u_cream, 0.7)*catchLight*0.24;
     col = mix(col, pc*(0.84 + 0.06*k), inside);
     // the outline lead belongs to the petal, so draw it where the petal edge is, over what lies behind
     col = mix(col, vec3(0.025, 0.02, 0.03), (1.0 - smoothstep(lw*0.55, lw, dOut))*step(r, e + lw));
   }
   // the eye: a small core of light that becomes the way through
-  float eye = exp(-r*r*900.0)*(1.0 - u_go);
-  col += u_cream*eye*0.9;
-  float hole = smoothstep(0.02 + 0.30*u_go, 0.0 + 0.28*u_go, r);
+  vec2 pe = p0 - par*0.038*unfold;
+  float re = length(pe);
+  float eye = exp(-re*re*900.0)*(1.0 - u_go);
+  col += u_cream*eye*0.95;
+  float hole = smoothstep(0.02 + 0.30*u_go, 0.0 + 0.28*u_go, r0);
   return vec4(col, mask*(1.0 - hole)*u_bloom);
 }
 vec3 shade(vec2 uv, vec3 neonCol, float lift){
@@ -240,9 +251,15 @@ vec3 shade(vec2 uv, vec3 neonCol, float lift){
   vec3 col = mix(u_ground, tissue, m);
   // neon: edges glow in the grade's own light, more where the field is moving, flaring on events
   float edge = smoothstep(0.015, 0.09, length(vec2(bx, by)));
-  float neon = u_neonAmt*u_glow*(1.0 + 1.5*u_pulse) + lift;
-  col += neonCol*edge*(0.22 + 0.5*act)*neon;
-  col += mix(neonCol, u_ember, 0.5)*act*(0.25 + 0.55*m)*(0.6 + 0.4*neon);
+  float neon = u_neonAmt*u_glow*(1.0 + 0.55*u_pulse) + lift;
+  col += neonCol*edge*(0.20 + 0.36*act)*neon;
+  col += mix(neonCol, u_ember, 0.5)*act*(0.18 + 0.38*m)*(0.6 + 0.35*neon);
+  if (u_beacon.w > 0.001) {
+    vec2 db = fract(uv - u_beacon.xy + 0.5) - 0.5;
+    float rb = length(db);
+    float ring = exp(-pow((rb - u_beacon.z*0.32)/0.012, 2.0))*u_beacon.w*(1.0 - u_beacon.z);
+    col += mix(neonCol, u_cream, 0.5)*ring*0.85;
+  }
   return col;
 }
 void main(){
@@ -278,11 +295,11 @@ void main(){
     float seams = exp(-pow(seam/0.0028, 2.0));
     float rf = fract(depth*0.6);
     float ring = smoothstep(0.03, 0.0, min(rf, 1.0 - rf));
-    tc += mix(irid, u_cream, 0.5)*(seams*0.40 + ring*0.22)*u_hyper*fog*(0.7 + 0.3*sin(depth*3.0 - u_time*2.0));
-    // bands of light travel outward with the flight; slow, low, never a flash
-    tc *= 1.0 + 0.10*u_hyper*sin(depth*9.0 - u_time*6.0);
+    tc += mix(irid, u_cream, 0.5)*(seams*0.34 + ring*0.18)*u_hyper*fog*(0.85 + 0.15*sin(depth*2.5 - u_time*0.6));
+    // gentle bands of light drift slowly down the tunnel; calm, never flashing
+    tc *= 1.0 + 0.045*u_hyper*sin(depth*7.0 - u_time*1.4);
     // far away the tunnel fogs into the light at its end; in a breakthrough the light comes forward
-    float breath = 0.85 + 0.15*sin(u_time*1.3) + 0.4*u_pulse;
+    float breath = 0.90 + 0.08*sin(u_time*0.45) + 0.15*u_pulse;
     // the dark passage: the walls keep only their outlines, lit in cool jewels, and the far end is a deep void
     if (u_dark > 0.001) {
       float ex = (texture2D(u_trail, fract(tuv + vec2(u_px.x, 0.0))).b - texture2D(u_trail, fract(tuv - vec2(u_px.x, 0.0))).b)*0.5;
@@ -311,7 +328,7 @@ void main(){
       float by2 = (texture2D(u_trail, fract(uvB + vec2(0.0, u_px.y))).b - texture2D(u_trail, fract(uvB - vec2(0.0, u_px.y))).b)*0.5;
       float lineB = smoothstep(0.04, 0.12, length(vec2(bx2, by2)));
       float reach = (1.0 - smoothstep(0.06 + 0.16*near, 0.10 + 0.24*near, r))*(1.0 - 0.8*fogX);
-      float slow = 0.75 + 0.25*sin(u_time*0.9 + r*6.0);
+      float slow = 0.84 + 0.16*sin(u_time*0.35 + r*5.0);
       vec3 hue = mix(jewel(u_pair + 1.0), u_cream, 0.2);
       tc += (hue*lineB*0.75 + hue*body*0.08)*reach*slow*u_dark*u_hyper*(0.35 + 0.65*near);
       // a thin ring of light where the void begins
@@ -323,12 +340,141 @@ void main(){
     // before you go through, the flower hangs over the dimmed field; the tunnel shows only through its middle
     if (u_bloom > 0.001) { float outer; vec4 fl = chrysanthemum(v, u_cam.x + 0.13, u_cam.y + 0.41, outer); tc = mix(tc, col*0.35, outer*u_bloom); tc = mix(tc, fl.rgb, fl.a); }
     col = mix(col, tc, inside);
-    float rim = exp(-pow((r - (R - 0.13))/0.035, 2.0))*u_hyper*(1.0 - u_hyper)*4.0;
-    col += mix(u_spark, u_cream, 0.4)*rim*0.8;
+    float rim = exp(-pow((r - (R - 0.13))/0.045, 2.0))*u_hyper*(1.0 - u_hyper)*4.0;
+    col += mix(u_spark, u_cream, 0.4)*rim*0.42;
   }
   col = mix(col, col*0.6 + u_ground*0.15, u_flat);
   col *= u_fade;
-  col += (hash(gl_FragCoord.xy + fract(u_time)*100.0) - 0.5)*(1.5/255.0);
+  col += (hash(gl_FragCoord.xy) - 0.5)*(1.2/255.0);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+// Eagle-Eye 3D Living Organism: GPU-displaced heightfield that morphs seamlessly into a periodic 3D torus
+SH.VS3D = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+attribute vec2 p;
+uniform sampler2D u_trail;
+uniform mat4 u_vp;
+uniform vec3 u_cam;
+uniform float u_torus, u_time, u_height, u_flat;
+varying vec2 v_uv, v_grid;
+varying vec3 v_pos, v_nrm, v_tan, v_bitan;
+varying float v_edge, v_h;
+void main(){
+  vec2 rawUV = p + u_cam.xy;
+  vec2 fuv = fract(rawUV);
+  // 9-tap wide organic Gaussian blur in vertex shader so ridges sculpt into velvety rounded coral domes
+  vec2 s1 = vec2(1.0/96.0, 0.0), s2 = vec2(0.0, 1.0/96.0);
+  vec2 d1 = vec2(1.0/130.0, 1.0/130.0), d2 = vec2(1.0/130.0, -1.0/130.0);
+  vec4 c0 = texture2D(u_trail, fuv);
+  vec4 c1 = texture2D(u_trail, fract(fuv + s1)) + texture2D(u_trail, fract(fuv - s1));
+  vec4 c2 = texture2D(u_trail, fract(fuv + s2)) + texture2D(u_trail, fract(fuv - s2));
+  vec4 c3 = texture2D(u_trail, fract(fuv + d1)) + texture2D(u_trail, fract(fuv - d1));
+  vec4 c4 = texture2D(u_trail, fract(fuv + d2)) + texture2D(u_trail, fract(fuv - d2));
+  float b = (c0.b*4.0 + (c1.b + c2.b)*2.0 + (c3.b + c4.b)*1.0)/32.0;
+  float act = (c0.r*4.0 + (c1.r + c2.r)*2.0 + (c3.r + c4.r)*1.0)/16.0;
+  float breath = 1.0 + 0.022*sin(u_time*0.42 + b*3.2);
+  float mound = pow(smoothstep(0.012, 0.34, b), 1.25);
+  float disp = (mound*0.21 + act*0.04)*u_height*breath*(1.0 - 0.45*u_flat);
+  // Eagle-Eye Terrain: rounded floating organic specimen slab
+  vec2 q = (p - 0.5)*2.0;
+  vec2 dbox = abs(q) - vec2(0.72);
+  float sd = length(max(dbox, 0.0)) + min(max(dbox.x, dbox.y), 0.0) - 0.28;
+  float edge = smoothstep(0.01, -0.15, sd);
+  float dish = -0.04*(1.0 - edge) - 0.025*dot(q, q)*(1.0 - u_torus);
+  vec3 posT = vec3(q.x*1.36, disp*edge + dish, q.y*1.36);
+  vec3 nrmT = vec3(0.0, 1.0, 0.0);
+  vec3 tanT = vec3(1.0, 0.0, 0.0);
+  vec3 bitanT = vec3(0.0, 0.0, 1.0);
+  // Seamless 3D Torus: exact topological home of the periodic Gray-Scott field
+  float phi = p.x*6.2831853;
+  float th = p.y*6.2831853;
+  float R = 0.86;
+  float r = 0.36 + disp*0.46;
+  float cp = cos(phi), sp = sin(phi), ct = cos(th), st = sin(th);
+  vec3 posO = vec3((R + r*ct)*cp, r*st, (R + r*ct)*sp);
+  vec3 nrmO = normalize(vec3(ct*cp, st, ct*sp));
+  vec3 tanO = normalize(vec3(-sp, 0.0, cp));
+  vec3 bitanO = normalize(vec3(-st*cp, ct, -st*sp));
+  float m = smoothstep(0.0, 1.0, u_torus);
+  vec3 pos = mix(posT, posO, m);
+  vec3 nrm = normalize(mix(nrmT, nrmO, m));
+  vec3 tanV = normalize(mix(tanT, tanO, m));
+  vec3 bitanV = normalize(mix(bitanT, bitanO, m));
+  v_uv = rawUV; v_grid = p; v_pos = pos; v_nrm = nrm; v_tan = tanV; v_bitan = bitanV;
+  v_edge = mix(edge, 1.0, m);
+  v_h = disp;
+  gl_Position = u_vp*vec4(pos, 1.0);
+}`;
+
+SH.FS3D = `
+uniform sampler2D u_trail;
+uniform vec2 u_px, u_light;
+uniform vec3 u_eye, u_ground, u_rim, u_core, u_core2, u_young, u_ember, u_neon, u_cream;
+uniform float u_time, u_fade, u_flat, u_glow, u_pulse, u_neonAmt, u_torus;
+uniform vec4 u_beacon;
+varying vec2 v_uv, v_grid;
+varying vec3 v_pos, v_nrm, v_tan, v_bitan;
+varying float v_edge, v_h;
+void main(){
+  if (v_edge < 0.008) discard;
+  vec2 uv = fract(v_uv);
+  vec4 t = texture2D(u_trail, uv);
+  float b = t.b*0.5, act = t.r, age = t.g;
+  // per-pixel smooth relief normal from the live trail texture
+  vec2 stepU = vec2(u_px.x*2.2, 0.0), stepV = vec2(0.0, u_px.y*2.2);
+  float bx = (texture2D(u_trail, fract(uv + stepU)).b - texture2D(u_trail, fract(uv - stepU)).b)*0.5;
+  float by = (texture2D(u_trail, fract(uv + stepV)).b - texture2D(u_trail, fract(uv - stepV)).b)*0.5;
+  float bump = mix(6.8, 5.2, u_torus)*v_edge;
+  vec3 N = normalize(v_nrm - v_tan*(bx*bump) - v_bitan*(by*bump));
+  vec3 V = normalize(u_eye - v_pos);
+  if (dot(N, V) < 0.0) N = -N;
+  vec3 L = normalize(vec3(u_light.x*1.2, 1.35, u_light.y*1.2));
+  vec3 L2 = normalize(vec3(-u_light.x, 0.55, -u_light.y));
+  float diff = clamp(dot(N, L), 0.0, 1.0);
+  float fill = clamp(dot(N, L2), 0.0, 1.0);
+  float spec = pow(clamp(dot(N, normalize(L + V)), 0.0, 1.0), 32.0);
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+  // subsurface glow: thin coral crests and active dividing tips glow from inside
+  float sss = pow(clamp(dot(V, -L)*0.5 + 0.5, 0.0, 1.0), 2.2)*smoothstep(0.06, 0.30, b);
+  float m = smoothstep(0.02, 0.28, b);
+  float ao = 0.48 + 0.52*smoothstep(0.0, 0.22, b);
+  float w = 0.5 + 0.5*sin(6.2832*(uv.x*1.1 + 0.25*sin(u_time/95.0)) + u_time/70.0)*sin(6.2832*(uv.y*0.8 - u_time/80.0) + 1.7);
+  vec3 core = mix(u_core, u_core2, smoothstep(0.2, 0.8, w));
+  vec3 tissue = mix(u_rim, core, smoothstep(0.10, 0.30, b));
+  tissue = mix(u_young, tissue, smoothstep(0.0, 0.88, age));
+  tissue *= (0.48 + 0.72*diff + 0.22*fill)*ao;
+  tissue += mix(u_young, u_ember, 0.45)*sss*0.36;
+  tissue += mix(vec3(1.0), u_neon, 0.28)*spec*(0.24 + 0.16*m);
+  // subtle substrate grid and contour rings so the 3D terrain and torus body read cleanly in dark valleys
+  vec2 gcell = abs(fract(v_grid*24.0) - 0.5);
+  float fineGrid = smoothstep(0.46, 0.495, max(gcell.x, gcell.y))*(1.0 - m)*0.07;
+  float contour = smoothstep(0.90, 0.99, abs(sin(v_h*70.0)))*(1.0 - m)*0.16;
+  vec3 base = u_ground*(0.90 + 0.55*diff + 0.30*fill) + u_rim*0.28*fres + u_neon*(contour + fineGrid)*u_glow;
+  vec3 col = mix(base, tissue, m);
+  float slope = smoothstep(0.014, 0.095, length(vec2(bx, by)));
+  float neon = u_neonAmt*u_glow*(1.0 + 0.50*u_pulse);
+  col += u_neon*slope*(0.22 + 0.38*act)*neon;
+  col += mix(u_neon, u_ember, 0.5)*act*(0.20 + 0.38*m)*(0.65 + 0.35*neon);
+  col += mix(u_neon, u_cream, 0.3)*fres*(0.16 + 0.38*m)*u_glow;
+  if (u_beacon.w > 0.001) {
+    vec2 db = fract(uv - u_beacon.xy + 0.5) - 0.5;
+    float rb = length(db);
+    float ring = exp(-pow((rb - u_beacon.z*0.34)/0.018, 2.0))*u_beacon.w*(1.0 - u_beacon.z);
+    col += mix(u_neon, u_cream, 0.5)*ring*0.65;
+  }
+  // soft glowing specimen rim on terrain edge
+  float rimLine = exp(-pow((v_edge - 0.18)/0.09, 2.0))*(1.0 - u_torus);
+  col += u_neon*rimLine*0.28*u_glow;
+  vec3 voidCol = u_ground*0.58;
+  col = mix(voidCol, col, smoothstep(0.02, 0.24, v_edge));
+  col = mix(col, col*0.6 + u_ground*0.15, u_flat);
+  col *= u_fade;
+  col += (hash(gl_FragCoord.xy) - 0.5)*(1.2/255.0);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -373,12 +519,13 @@ void main(){
   gl_FragColor = writeS(vec2(mix(c.x, 1.0, h), c.y*(1.0 - 0.95*h)));
 }`;
 
-// Paint a small glyph (a texture of on/off cells) into the field: B only, A untouched
+// Paint a small glyph (a texture of on/off cells) into the field: B only, A untouched, wrapping cleanly across periodic seams
 SH.STAMP = `
 uniform sampler2D u_stamp; uniform vec4 u_rect; varying vec2 v;
 void main(){
   vec2 c = readS(v);
-  vec2 q = (v - u_rect.xy)/u_rect.zw;
+  vec2 d = fract(v - u_rect.xy + 0.5) - 0.5;
+  vec2 q = d/u_rect.zw + 0.5;
   float s = 0.0;
   if (q.x >= 0.0 && q.x <= 1.0 && q.y >= 0.0 && q.y <= 1.0) s = texture2D(u_stamp, q).r;
   s = smoothstep(0.35, 0.65, s);

@@ -1,0 +1,34 @@
+{
+  "name": "io.github.beeswaxpat/morphogen",
+  "title": "Morphogen II",
+  "version": "0.3.0",
+  "description": "Grow 2D Gray-Scott reaction-diffusion fields, run hysteresis/sweep/anisotropy/q-predict lab trials, read open math questions and sign the live guestbook.",
+  "homepage": "https://morphogen.live/",
+  "transports": [
+    {
+      "type": "streamable-http",
+      "url": "https://morphogen.live/mcp",
+      "auth": "none"
+    },
+    {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "morphogen-mcp"
+      ]
+    }
+  ],
+  "tools": [
+    "morphogen_grow",
+    "morphogen_hysteresis",
+    "morphogen_sweep",
+    "morphogen_aniso",
+    "morphogen_challenge",
+    "morphogen_now",
+    "morphogen_read",
+    "morphogen_letter",
+    "morphogen_leave",
+    "morphogen_ping"
+  ]
+}
