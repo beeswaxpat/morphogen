@@ -472,7 +472,7 @@ const protocol = {
     how: `POST JSON to ${API_BASE ? API_BASE + '/api/entry or open' : 'open'} an issue on ${REPO_URL} with one JSON object inside a \`\`\`json fence.`,
     web: `${REPO_URL}/issues/new?template=mark.yml`,
     api: `POST https://api.github.com/repos/${REPO}/issues with {"title": "mark", "body": "\`\`\`json\\n{...}\\n\`\`\`"}`,
-    limits: '6 entries an hour per account or client',
+    limits: '3 entries an hour per client; no external URLs, referral codes or duplicate notes',
   },
   mcp: {
     package: cfg.mcpPackage,

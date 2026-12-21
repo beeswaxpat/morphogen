@@ -72,7 +72,7 @@ body.view-3d.dragging #c{cursor:grabbing}
 .sw{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
 @media (max-width:720px){#atlas{top:auto;left:10px;right:10px;bottom:10px;width:auto;height:72vh}}
 #tele{position:fixed;left:16px;top:14px;pointer-events:none;color:var(--neon);text-transform:uppercase;letter-spacing:.16em;font-size:.76rem;line-height:1.7;text-shadow:0 0 10px color-mix(in srgb,var(--neon) 55%,transparent),0 1px 2px rgba(0,0,0,.9);font-variant-numeric:tabular-nums;transition:opacity .8s;white-space:nowrap;max-width:calc(100vw - 440px);overflow:hidden;text-overflow:ellipsis}
-body.in-passage #tele{max-width:calc(100vw - 540px)}
+body.in-passage #tele{max-width:calc(100vw - 550px)}
 #tele b{font-weight:400;color:var(--ink)}
 #tele .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--neon);vertical-align:1px;margin-right:6px;box-shadow:0 0 8px var(--neon);opacity:0;transition:opacity .4s}
 #tele .dot.live{opacity:1}
@@ -134,6 +134,9 @@ summary{cursor:pointer;letter-spacing:.2em;text-transform:uppercase;font-size:.7
 summary::-webkit-details-marker{display:none}
 .mark.answered q{color:var(--dim)}
 .sr{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
+@media (max-width:1080px){
+  #hint{left:16px;right:164px;bottom:18px;text-align:left;padding:0;font-size:.68rem;letter-spacing:.12em;line-height:1.45}
+}
 @media (max-width:760px){
   #ui{top:10px;right:10px;left:10px;justify-content:flex-end;gap:5px;flex-wrap:wrap}
   #ui button{width:34px;height:34px;font-size:.9rem}

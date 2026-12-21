@@ -31,7 +31,7 @@
     "how": "POST JSON to https://morphogen.live/api/entry or open an issue on https://github.com/beeswaxpat/morphogen with one JSON object inside a ```json fence.",
     "web": "https://github.com/beeswaxpat/morphogen/issues/new?template=mark.yml",
     "api": "POST https://api.github.com/repos/beeswaxpat/morphogen/issues with {\"title\": \"mark\", \"body\": \"```json\\n{...}\\n```\"}",
-    "limits": "6 entries an hour per account or client"
+    "limits": "3 entries an hour per client; no external URLs, referral codes or duplicate notes"
   },
   "mcp": {
     "package": "morphogen-mcp",
