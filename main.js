@@ -180,71 +180,285 @@
   }
   function triggerBeacon(u, v) { beacon.u = fr(u); beacon.v = fr(v); beacon.t = 0; beacon.amt = 1; }
 
-  // ---- generative Web Audio: muted by default, warm harmonic chord driven by live chemistry ----
-  const sound = { ctx: null, on: false, master: null, osc1: null, osc2: null, osc3: null, osc4: null, filt: null, gain3: null };
+  // ---- generative Web Audio: chill whimsical lo-fi ambient soundscape (zero beats, zero drone) ----
+  const sound = {
+    ctx: null, on: false, wanted: q.get('sound') !== '0' && q.get('mute') !== '1' && !calm,
+    master: null, dryBus: null, revSend: null, echoSend: null,
+    melTimer: 0, padTimer: 0, chordIdx: 0, lastNoteIdx: 3, bloomPrev: false,
+  };
+  const m2f = m => 440 * Math.pow(2, (m - 69) / 12);
+  const LYDIAN_STEPS = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19];
+  const CHORD_SHAPES = [
+    [0, 7, 14, 16],   // I maj9
+    [0, 9, 14, 18],   // II/I Lydian wonder
+    [-3, 4, 11, 14],  // vi9 warm lo-fi sigh
+    [-7, 0, 9, 16],   // IV maj7#11 floating
+  ];
+  function currentRootMidi() {
+    if (gradeB === 'reef' || gradeB === 'claude' || gradeB === 'ember' || gradeB === 'obsidian') return 53; // F3
+    if (gradeB === 'ultraviolet' || gradeB === 'deepsea' || gradeB === 'biolum' || gradeB === 'ice') return 51; // Eb3
+    return 50; // D3 (aurora, sage, moss, gold)
+  }
+  function makePan(ac, panVal) {
+    if (typeof ac.createStereoPanner === 'function') {
+      const p = ac.createStereoPanner();
+      p.pan.value = clamp(panVal || 0, -0.85, 0.85);
+      return p;
+    }
+    const g = ac.createGain(); g.gain.value = 1; return g;
+  }
+  function buildSpaceIR(ac, seconds = 4.2) {
+    const sr = ac.sampleRate, len = Math.floor(sr * seconds);
+    const buf = ac.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const onset = Math.min(1, i / (sr * 0.085));
+        const env = onset * Math.pow(1 - t, 2.75);
+        const white = Math.random() * 2 - 1;
+        lp += 0.14 * (white - lp); // warm dark lo-fi wool tail
+        data[i] = lp * env * 1.6;
+      }
+    }
+    return buf;
+  }
   function initSound() {
     if (sound.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ac = new AC();
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 24; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.3;
     const master = ac.createGain(); master.gain.value = 0;
-    const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 620; filt.Q.value = 1.2;
-    const g1 = ac.createGain(); g1.gain.value = 0.28;
-    const g2 = ac.createGain(); g2.gain.value = 0.18;
-    const g3 = ac.createGain(); g3.gain.value = 0.12;
-    const g4 = ac.createGain(); g4.gain.value = 0.11;
-    const o1 = ac.createOscillator(); o1.type = 'sine'; o1.frequency.value = 130.8;
-    const o2 = ac.createOscillator(); o2.type = 'triangle'; o2.frequency.value = 196.0;
-    const o3 = ac.createOscillator(); o3.type = 'sine'; o3.frequency.value = 261.6;
-    const o4 = ac.createOscillator(); o4.type = 'sine'; o4.frequency.value = 329.6;
-    o1.connect(g1).connect(filt);
-    o2.connect(g2).connect(filt);
-    o3.connect(g3).connect(filt);
-    o4.connect(g4).connect(filt);
-    filt.connect(master).connect(ac.destination);
-    o1.start(); o2.start(); o3.start(); o4.start();
-    Object.assign(sound, { ctx: ac, master, filt, osc1: o1, osc2: o2, osc3: o3, osc4: o4, gain3: g3 });
+    master.connect(comp).connect(ac.destination);
+
+    // Dry bus
+    const dryBus = ac.createGain(); dryBus.gain.value = 0.65;
+    dryBus.connect(master);
+
+    // Lush warm stereo space reverb
+    const revSend = ac.createGain(); revSend.gain.value = 1;
+    const conv = ac.createConvolver(); conv.buffer = buildSpaceIR(ac, 4.2);
+    const revLP = ac.createBiquadFilter(); revLP.type = 'lowpass'; revLP.frequency.value = 1750;
+    const revWet = ac.createGain(); revWet.gain.value = 0.62;
+    revSend.connect(conv).connect(revLP).connect(revWet).connect(master);
+
+    // Stereo warm lo-fi tape echo (ping-pong with gentle flutter)
+    const echoSend = ac.createGain(); echoSend.gain.value = 1;
+    const dL = ac.createDelay(1.5); dL.delayTime.value = 0.38;
+    const dR = ac.createDelay(1.5); dR.delayTime.value = 0.57;
+    const fL = ac.createBiquadFilter(); fL.type = 'lowpass'; fL.frequency.value = 1280;
+    const fR = ac.createBiquadFilter(); fR.type = 'lowpass'; fR.frequency.value = 1180;
+    const fbL = ac.createGain(); fbL.gain.value = 0.36;
+    const fbR = ac.createGain(); fbR.gain.value = 0.36;
+    const pL = makePan(ac, -0.68), pR = makePan(ac, 0.68);
+    const echoWet = ac.createGain(); echoWet.gain.value = 0.34;
+    const echoToRev = ac.createGain(); echoToRev.gain.value = 0.28;
+    echoSend.connect(dL);
+    echoSend.connect(dR);
+    dL.connect(fL); fL.connect(pL); pL.connect(echoWet);
+    dR.connect(fR); fR.connect(pR); pR.connect(echoWet);
+    fL.connect(fbL).connect(dR);
+    fR.connect(fbR).connect(dL);
+    echoWet.connect(master);
+    echoWet.connect(echoToRev).connect(revSend);
+
+    // Subtle slow lo-fi tape wobble on delay times
+    const wob = ac.createOscillator(); wob.type = 'sine'; wob.frequency.value = 0.17;
+    const wobG = ac.createGain(); wobG.gain.value = 0.0022;
+    wob.connect(wobG); wobG.connect(dL.delayTime); wobG.connect(dR.delayTime);
+    wob.start();
+
+    Object.assign(sound, { ctx: ac, master, dryBus, revSend, echoSend });
+  }
+  function playPluck(midi, vel = 0.16, pan = 0, bright = 1) {
+    if (!sound.on || !sound.ctx) return;
+    const ac = sound.ctx, t = ac.currentTime;
+    const f = m2f(midi);
+    const o1 = ac.createOscillator(); o1.type = 'sine'; o1.frequency.setValueAtTime(f, t);
+    const o2 = ac.createOscillator(); o2.type = 'sine'; o2.frequency.setValueAtTime(f * 1.0026, t);
+    const oBell = ac.createOscillator(); oBell.type = 'sine'; oBell.frequency.setValueAtTime(f * 2, t);
+    const gBell = ac.createGain();
+    gBell.gain.setValueAtTime(0.0001, t);
+    gBell.gain.linearRampToValueAtTime(0.18 * bright, t + 0.022);
+    gBell.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+
+    const filt = ac.createBiquadFilter(); filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(clamp(1450 * bright, 650, 2600), t);
+    filt.frequency.exponentialRampToValueAtTime(420, t + 2.6);
+
+    const env = ac.createGain();
+    const dur = 3.4 + Math.random() * 1.8;
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(vel, t + 0.032);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    const p = makePan(ac, pan);
+    const sDry = ac.createGain(); sDry.gain.value = 0.42;
+    const sEcho = ac.createGain(); sEcho.gain.value = 0.46;
+    const sRev = ac.createGain(); sRev.gain.value = 0.78;
+
+    o1.connect(filt); o2.connect(filt); oBell.connect(gBell).connect(filt);
+    filt.connect(env).connect(p);
+    p.connect(sDry).connect(sound.dryBus);
+    p.connect(sEcho).connect(sound.echoSend);
+    p.connect(sRev).connect(sound.revSend);
+
+    o1.start(t); o2.start(t); oBell.start(t);
+    o1.stop(t + dur + 0.15); o2.stop(t + dur + 0.15); oBell.stop(t + 1.0);
+  }
+  function playSparkle(midi, pan = 0) {
+    if (!sound.on || !sound.ctx) return;
+    const ac = sound.ctx, t = ac.currentTime;
+    const f = m2f(midi);
+    const o1 = ac.createOscillator(); o1.type = 'sine'; o1.frequency.setValueAtTime(f, t);
+    const o3 = ac.createOscillator(); o3.type = 'sine'; o3.frequency.setValueAtTime(f * 3, t);
+    const g3 = ac.createGain(); g3.gain.value = 0.045;
+    const env = ac.createGain();
+    const dur = 4.2 + Math.random() * 1.6;
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.062, t + 0.09);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const p = makePan(ac, pan);
+    const sEcho = ac.createGain(); sEcho.gain.value = 0.55;
+    const sRev = ac.createGain(); sRev.gain.value = 0.95;
+    o1.connect(env); o3.connect(g3).connect(env);
+    env.connect(p);
+    p.connect(sEcho).connect(sound.echoSend);
+    p.connect(sRev).connect(sound.revSend);
+    o1.start(t); o3.start(t);
+    o1.stop(t + dur + 0.15); o3.stop(t + dur + 0.15);
+  }
+  function playCloudChord() {
+    if (!sound.on || !sound.ctx) return;
+    const ac = sound.ctx, t = ac.currentTime;
+    const root = currentRootMidi();
+    const shape = CHORD_SHAPES[sound.chordIdx % CHORD_SHAPES.length];
+    sound.chordIdx++;
+    const attack = 4.2, hold = 3.2, release = 6.8, total = attack + hold + release;
+    shape.forEach((semi, idx) => {
+      const f = m2f(root + semi);
+      const oA = ac.createOscillator(); oA.type = 'sine'; oA.frequency.setValueAtTime(f * 0.997, t);
+      const oB = ac.createOscillator(); oB.type = 'triangle'; oB.frequency.setValueAtTime(f * 1.003, t);
+      const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.setValueAtTime(idx === 0 ? 340 : 560, t);
+      const env = ac.createGain();
+      const peak = idx === 0 ? 0.048 : 0.032;
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(peak, t + attack + idx * 0.35);
+      env.gain.setValueAtTime(peak, t + attack + hold);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + total);
+      const p = makePan(ac, (idx - 1.5) * 0.28);
+      const sDry = ac.createGain(); sDry.gain.value = 0.38;
+      const sRev = ac.createGain(); sRev.gain.value = 0.85;
+      oA.connect(filt); oB.connect(filt);
+      filt.connect(env).connect(p);
+      p.connect(sDry).connect(sound.dryBus);
+      p.connect(sRev).connect(sound.revSend);
+      oA.start(t); oB.start(t);
+      oA.stop(t + total + 0.2); oB.stop(t + total + 0.2);
+    });
+  }
+  function scheduleMelody() {
+    if (!sound.on) return;
+    const root = currentRootMidi() + 12;
+    const stepMove = [-2, -1, -1, 1, 1, 2, 3, -3][Math.floor(Math.random() * 8)];
+    sound.lastNoteIdx = clamp(sound.lastNoteIdx + stepMove, 0, LYDIAN_STEPS.length - 1);
+    const midi = root + LYDIAN_STEPS[sound.lastNoteIdx];
+    const pan = (Math.random() * 2 - 1) * 0.65;
+    const bright = hy.target ? 1.35 : 0.85 + stats.std * 1.4;
+    if (Math.random() > 0.14) {
+      playPluck(midi, 0.11 + Math.random() * 0.05, pan, bright);
+      if (Math.random() < (hy.target ? 0.55 : 0.30)) {
+        const idx2 = clamp(sound.lastNoteIdx + (Math.random() < 0.6 ? 2 : -2), 0, LYDIAN_STEPS.length - 1);
+        setTimeout(() => { if (sound.on) playPluck(root + LYDIAN_STEPS[idx2], 0.085, -pan * 0.7, bright * 1.05); }, 230 + Math.random() * 140);
+      }
+      if (Math.random() < (hy.target ? 0.50 : 0.24)) {
+        const hi = root + 12 + LYDIAN_STEPS[Math.floor(Math.random() * 7)];
+        setTimeout(() => { if (sound.on) playSparkle(hi, (Math.random() * 2 - 1) * 0.75); }, 420 + Math.random() * 350);
+      }
+    }
+    const waitMs = (hy.target ? 1700 : 2100) + Math.random() * 2400;
+    sound.melTimer = setTimeout(scheduleMelody, waitMs);
+  }
+  function schedulePad() {
+    if (!sound.on) return;
+    playCloudChord();
+    sound.padTimer = setTimeout(schedulePad, 14500 + Math.random() * 4500);
+  }
+  function stopSoundLoops() {
+    clearTimeout(sound.melTimer); sound.melTimer = 0;
+    clearTimeout(sound.padTimer); sound.padTimer = 0;
+  }
+  function startSoundPlayback() {
+    if (!sound.ctx || sound.on) return;
+    sound.on = true;
+    sound.master.gain.setTargetAtTime(0.58, sound.ctx.currentTime, 0.45);
+    const btn = $('soundBtn');
+    if (btn) { btn.classList.toggle('on', true); btn.setAttribute('aria-pressed', 'true'); }
+    stopSoundLoops();
+    const root = currentRootMidi() + 12;
+    playCloudChord();
+    playPluck(root + 0, 0.13, -0.35, 1.0);
+    setTimeout(() => { if (sound.on) playPluck(root + 7, 0.12, 0.35, 1.1); }, 260);
+    setTimeout(() => { if (sound.on) playSparkle(root + 18, 0.15); }, 560);
+    sound.melTimer = setTimeout(scheduleMelody, 2400);
+    sound.padTimer = setTimeout(schedulePad, 15000);
+    note('audio', { on: true });
+  }
+  function tryAutoSound() {
+    if (!sound.wanted || sound.on) return;
+    if (!sound.ctx) initSound();
+    if (!sound.ctx) return;
+    if (sound.ctx.state === 'running') { startSoundPlayback(); return; }
+    sound.ctx.resume().then(() => {
+      if (sound.wanted && !sound.on && sound.ctx && sound.ctx.state === 'running') startSoundPlayback();
+    }).catch(() => {});
   }
   function toggleSound(force) {
     const nextOn = force != null ? !!force : !sound.on;
-    if (nextOn && !sound.ctx) initSound();
+    sound.wanted = nextOn;
+    if (!nextOn) {
+      sound.on = false;
+      stopSoundLoops();
+      if (sound.ctx && sound.master) sound.master.gain.setTargetAtTime(0, sound.ctx.currentTime, 0.30);
+      const btn = $('soundBtn');
+      if (btn) { btn.classList.toggle('on', false); btn.setAttribute('aria-pressed', 'false'); }
+      note('audio', { on: false });
+      return false;
+    }
+    if (!sound.ctx) initSound();
     if (!sound.ctx) return false;
-    if (sound.ctx.state === 'suspended') sound.ctx.resume().catch(() => {});
-    sound.on = nextOn;
-    sound.master.gain.setTargetAtTime(sound.on ? 0.30 : 0, sound.ctx.currentTime, 0.25);
-    const btn = $('soundBtn');
-    if (btn) { btn.classList.toggle('on', sound.on); btn.setAttribute('aria-pressed', String(sound.on)); }
-    if (sound.on) { chime(523.25); setTimeout(() => chime(659.25), 140); }
-    note('audio', { on: sound.on });
-    return sound.on;
+    if (sound.ctx.state === 'suspended') {
+      sound.ctx.resume().then(() => {
+        if (sound.wanted && !sound.on) startSoundPlayback();
+      }).catch(() => {});
+      startSoundPlayback();
+    } else {
+      startSoundPlayback();
+    }
+    return true;
   }
-  function chime(freq) {
+  function chime() {
     if (!sound.on || !sound.ctx) return;
-    const t = sound.ctx.currentTime;
-    const o = sound.ctx.createOscillator(), g = sound.ctx.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(freq || 440, t);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.16, t + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
-    o.connect(g).connect(sound.master);
-    o.start(t); o.stop(t + 1.55);
+    const root = currentRootMidi() + 12;
+    const pick = LYDIAN_STEPS[2 + Math.floor(Math.random() * 8)];
+    const pan = (Math.random() * 2 - 1) * 0.6;
+    playPluck(root + pick, 0.13, pan, 1.2);
+    if (Math.random() < 0.5) setTimeout(() => { if (sound.on) playSparkle(root + 12 + LYDIAN_STEPS[Math.floor(Math.random() * 6)], -pan); }, 190);
   }
   function updateSound() {
     if (!sound.on || !sound.ctx) return;
-    const t = sound.ctx.currentTime;
-    const fNorm = clamp((W.F - BOX.F0)/RF, 0, 1);
-    const kNorm = clamp((W.k - BOX.k0)/RK, 0, 1);
-    const base = 110 + fNorm*66;
-    const fifth = base*(1.498 + (kNorm - 0.5)*0.06);
-    const oct = base*(hy.target ? 2.5 : 2.003);
-    const shimmer = base*2.996;
-    sound.osc1.frequency.setTargetAtTime(base, t, 0.6);
-    sound.osc2.frequency.setTargetAtTime(fifth, t, 0.6);
-    sound.osc3.frequency.setTargetAtTime(oct, t, 0.8);
-    sound.osc4.frequency.setTargetAtTime(shimmer, t, 0.9);
-    const cut = 460 + stats.std*1300 + stats.act*1400 + hy.amt*520 + pulse*300;
-    sound.filt.frequency.setTargetAtTime(clamp(cut, 420, 2400), t, 0.35);
-    sound.gain3.gain.setTargetAtTime(0.08 + hy.amt*0.14 + stats.act*0.09, t, 0.5);
+    const blooming = !!hy.target;
+    if (blooming && !sound.bloomPrev) {
+      const root = currentRootMidi() + 12;
+      [0, 4, 6, 11].forEach((semi, i) => {
+        setTimeout(() => { if (sound.on) playPluck(root + semi, 0.11, (i - 1.5) * 0.35, 1.3); }, i * 240);
+      });
+      setTimeout(() => { if (sound.on) playSparkle(root + 18, 0.4); }, 1050);
+    }
+    sound.bloomPrev = blooming;
   }
 
   // ---- 12 curated color moods: lush, distinct, crossfading smoothly ----
@@ -1499,6 +1713,17 @@
   if (!simW) { layout(); }
   nextVisit = (150 + Math.random()*90)*60;
   gradeUntil = (75 + Math.random()*55)*60; blendGrade();
+  if (sound.wanted) {
+    tryAutoSound();
+    const unlockSound = e => {
+      if (!sound.wanted || sound.on) return;
+      if (e.target && e.target.closest && e.target.closest('#soundBtn')) return;
+      if (e.type === 'keydown' && e.key === 'm') return;
+      tryAutoSound();
+    };
+    addEventListener('pointerdown', unlockSound, { capture: true, passive: true });
+    addEventListener('keydown', unlockSound, { capture: true, passive: true });
+  }
   for (let i = 0; i < 1400 && simW; i++) { E.draw(ctx, P.sim, state[1], { u_state: state[0].tex, u_px: px(), u_dA: 1.0, u_dB: 0.5, u_F: W.F, u_k: W.k, u_n: [1, 0], u_aniso: 0, u_paint: paint }); state.reverse(); }
   if (simW) { E.draw(ctx, P.trail, trail[1], { u_state: state[0].tex, u_trail: trail[0].tex }); trail.reverse(); }
   next();

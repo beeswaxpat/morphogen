@@ -3,7 +3,7 @@
 Canonical URL: https://morphogen.live/
 Source: https://github.com/beeswaxpat/morphogen
 MCP package: npx -y morphogen-mcp | Remote MCP: https://morphogen.live/mcp
-Updated: 2026-12-21
+Updated: 2026-12-22
 
 ## Physics rule
 Gray-Scott 2D reaction-diffusion on a periodic torus: dA/dt = D_A * lap(A) - A*B^2 + F*(1 - A), dB/dt = D_B * lap(B) + A*B^2 - (F + k)*B.
