@@ -90,7 +90,10 @@ const E = (() => {
     const u = {};
     const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(prog, i); u[info.name] = { loc: gl.getUniformLocation(prog, info.name), type: info.type }; }
-    return { prog, u, a: gl.getAttribLocation(prog, 'p') };
+    const attrs = {};
+    const na = gl.getProgramParameter(prog, gl.ACTIVE_ATTRIBUTES);
+    for (let i = 0; i < na; i++) { const info = gl.getActiveAttrib(prog, i); attrs[info.name] = gl.getAttribLocation(prog, info.name); }
+    return { prog, u, a: gl.getAttribLocation(prog, 'p'), attrs };
   }
 
   function bindUniforms(gl, p, uni) {
@@ -138,5 +141,114 @@ const E = (() => {
     gl.disable(gl.DEPTH_TEST);
   }
 
-  return { createGL, target, del, mesh, program, draw, drawMesh };
+  function flowerMesh(ctx) {
+    const gl = ctx.gl;
+    const verts = [], idx = [];
+    let vCount = 0;
+    const pushV = (px, py, pz, nx, ny, nz, u, v, m0, m1, m2, m3) => {
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      verts.push(px, py, pz, nx/nl, ny/nl, nz/nl, u, v, m0, m1, m2, m3);
+      return vCount++;
+    };
+
+    // Colossal 180-petal overlapping stained-glass megastructure (6 dense counter-rotating crowns,
+    // extending deep inward to R=4.2 so the center feels intimate rather than barren, zero gaps, zero Z-fighting).
+    const tierN  = [40, 36, 32, 28, 24, 20];
+    const tierL  = [6.2, 5.4, 4.7, 4.1, 3.5, 3.0];
+    const tierW  = [1.66, 1.60, 1.54, 1.48, 1.42, 1.36];
+    const tierR0 = [11.4, 9.9, 8.4, 7.0, 5.6, 4.2];
+    const tierZ0 = [-2.6, -1.5, -0.4, 0.7, 1.7, 2.6];
+    const SU = 8, SV = 10;
+    const petalPt = (t, u, v, k) => {
+      // Broad, lush overlapping flower petal silhouette with full rounded shoulders & pointed botanical tip
+      const body = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(v, 0.64))), 0.62);
+      const rootFill = 0.52 * (1.0 - v) * (1.0 - v);
+      const env = Math.min(1.06, body + rootFill);
+      const px = tierR0[t] + v * tierL[t];
+      const rawY = u * tierW[t] * env;
+      // Sculpted 3D botanical cup + graceful outward crown arch + clean shingle roll (0.185 rad) so
+      // every petal overlaps its neighbor cleanly like real lotus/chrysanthemum petals with zero Z-fighting.
+      const cup = 0.24 * (1.0 - u*u) * Math.sin(Math.PI * v);
+      const arch = 0.42 * Math.sin(v * Math.PI * 0.78) - 0.18 * Math.pow(v, 2.4);
+      const rawZ = arch + cup;
+      const roll = 0.185;
+      const cr = Math.cos(roll), sr = Math.sin(roll);
+      const py = rawY * cr - rawZ * sr * 0.25;
+      const pz = tierZ0[t] + (k % 2) * 0.035 + rawY * sr + rawZ * cr;
+      return [px, py, pz];
+    };
+    for (let t = 0; t < 6; t++) {
+      const N = tierN[t];
+      for (let k = 0; k < N; k++) {
+        const ang = (k / N) * Math.PI * 2 + t * 0.31;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const baseIdx = vCount;
+        for (let iv = 0; iv <= SV; iv++) {
+          const v = iv / SV;
+          for (let iu = 0; iu <= SU; iu++) {
+            const u = (iu / SU) * 2 - 1;
+            const p0 = petalPt(t, u, v, k);
+            const pU = petalPt(t, Math.min(1, u + 0.025), v, k);
+            const pUm = petalPt(t, Math.max(-1, u - 0.025), v, k);
+            const pV = petalPt(t, u, Math.min(1, v + 0.025), k);
+            const pVm = petalPt(t, u, Math.max(0, v - 0.025), k);
+            const tu = [pU[0] - pUm[0], pU[1] - pUm[1], pU[2] - pUm[2]];
+            const tv = [pV[0] - pVm[0], pV[1] - pVm[1], pV[2] - pVm[2]];
+            const n0 = [tv[1]*tu[2] - tv[2]*tu[1], tv[2]*tu[0] - tv[0]*tu[2], tv[0]*tu[1] - tv[1]*tu[0]];
+            const rx = p0[0]*ca - p0[1]*sa, ry = p0[0]*sa + p0[1]*ca;
+            const rnx = n0[0]*ca - n0[1]*sa, rny = n0[0]*sa + n0[1]*ca;
+            pushV(rx, ry, p0[2], rnx, rny, n0[2], u, v, t, k, 0, Math.abs(u));
+          }
+        }
+        const stride = SU + 1;
+        for (let iv = 0; iv < SV; iv++) {
+          for (let iu = 0; iu < SU; iu++) {
+            const a = baseIdx + iv*stride + iu, b = a + 1, c = a + stride, d = c + 1;
+            idx.push(a, b, c, b, d, c);
+          }
+        }
+      }
+    }
+
+    const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+    const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    return { vbo, ibo, count: idx.length };
+  }
+
+  function drawFlower(ctx, p, tgt, m, uni) {
+    const gl = ctx.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tgt ? tgt.fb : null);
+    gl.viewport(0, 0, tgt ? tgt.w : gl.drawingBufferWidth, tgt ? tgt.h : gl.drawingBufferHeight);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(p.prog);
+    bindUniforms(gl, p, uni);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+    const stride = 12 * 4;
+    const bindA = (name, size, offset) => {
+      const loc = p.attrs[name];
+      if (loc == null || loc < 0) return;
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset * 4);
+    };
+    bindA('a_pos', 3, 0);
+    bindA('a_nrm', 3, 3);
+    bindA('a_uv', 2, 6);
+    bindA('a_meta', 4, 8);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ibo);
+    gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+    for (const k of ['a_pos', 'a_nrm', 'a_uv', 'a_meta']) {
+      const loc = p.attrs[k];
+      if (loc != null && loc >= 0 && loc !== p.a) gl.disableVertexAttribArray(loc);
+    }
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+  }
+
+  return { createGL, target, del, mesh, flowerMesh, program, draw, drawMesh, drawFlower };
 })();

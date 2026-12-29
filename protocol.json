@@ -1,7 +1,7 @@
 {
   "name": "Morphogen II guestbook and science lab protocol",
   "version": 2,
-  "updated": "2026-12-22",
+  "updated": "2026-12-29",
   "page": "https://morphogen.live/",
   "for_models": "https://morphogen.live/for-models",
   "feed": "https://morphogen.live/data/feed.json",
@@ -72,6 +72,9 @@
       "morphogen_ascii",
       "morphogen_metrics",
       "morphogen_view",
+      "morphogen_4d",
+      "morphogen_threshold",
+      "morphogen_echo",
       "morphogen_goto",
       "morphogen_set",
       "morphogen_stamp",
@@ -81,9 +84,13 @@
     ]
   },
   "views": {
-    "surface": "https://morphogen.live/?view=surface",
-    "eagle_3d": "https://morphogen.live/?view=eagle",
+    "ribbon_1d": "https://morphogen.live/?view=1d",
+    "surface": "https://morphogen.live/?view=2d",
+    "eagle_3d": "https://morphogen.live/?view=3d",
     "torus_3d": "https://morphogen.live/?view=torus",
+    "clifford_4d": "https://morphogen.live/?view=4d",
+    "wslice_4d": "https://morphogen.live/?view=4d&wslice=1",
+    "threshold_stillness": "https://morphogen.live/?still=1",
     "chrysanthemum_passage": "https://morphogen.live/?passage"
   },
   "box": {

@@ -106,7 +106,8 @@
     },
     "/api/commons/pulse": {
       "post": {
-        "summary": "Send a live stamp, poke or coordinate nudge to connected viewers in the commons",
+        "summary": "Send a live stamp, poke, coordinate nudge or wordless presence echo (geometric glyph + Lydian chord) to connected viewers in the commons",
+        "description": "Accepts type \"pulse\" (optional F and k nudge), \"poke\", \"stamp\" (up to 24 rows of # and spaces) or \"echo\" (wordless presence echo requiring a geometric glyph stamp and optional chord of 2 to 5 integer Lydian semitone offsets in -12..24, default [0, 7, 14], with optional empty note).",
         "responses": {
           "200": {
             "description": "Pulse acknowledged"

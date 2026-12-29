@@ -1,6 +1,7 @@
 // morphogen ii — a slow walk through the space where Gray-Scott patterns live,
-// in 2D macro, Eagle-Eye 3D, seamless 3D torus and stained-glass chrysanthemum,
-// with hands for whoever opens it, and a living commons for models and people.
+// across 1D space-time ribbons, 2D macro, Eagle-Eye 3D, seamless 3D torus,
+// true 4D Clifford torus & W-slice, and layered cathedral chrysanthemum,
+// with pure stillness, sound-driven light waves and a living commons for models and people.
 (() => {
   const $ = id => document.getElementById(id);
   const canvas = $('c'), hud = $('hud'), hudTip = $('hud-tip');
@@ -10,13 +11,16 @@
   const gl = ctx.gl;
   const defs = ctx.mode === 'u8' ? '#define PACKED\n' : '';
   const P = {};
-  for (const k of ['SEED', 'SIM', 'TRAIL', 'RENDER', 'PROBE', 'COPY', 'MERGE', 'POKE', 'ASCII', 'STAMP']) P[k.toLowerCase()] = E.program(ctx, SH.VS, defs + SH.COMMON + SH[k]);
-  let prog3d = null, mesh3d = null;
+  for (const k of ['SEED', 'SIM', 'TRAIL', 'KYMO', 'RIBBON', 'RENDER', 'PROBE', 'COPY', 'MERGE', 'POKE', 'ASCII', 'STAMP']) P[k.toLowerCase()] = E.program(ctx, SH.VS, defs + SH.COMMON + SH[k]);
+  let prog3d = null, prog4d = null, progFlower = null, mesh3d = null, flowerMesh = null;
   if (ctx.vtex) {
     try {
       prog3d = E.program(ctx, SH.VS3D, defs + SH.COMMON + SH.FS3D);
+      prog4d = E.program(ctx, SH.VS4D, defs + SH.COMMON + SH.FS4D);
+      progFlower = E.program(ctx, SH.VSFLOWER, defs + SH.COMMON + SH.FSFLOWER);
       mesh3d = E.mesh(ctx, 168, 168);
-    } catch (e) { prog3d = null; mesh3d = null; }
+      flowerMesh = E.flowerMesh(ctx);
+    } catch (e) { prog3d = null; prog4d = null; progFlower = null; mesh3d = null; flowerMesh = null; }
   }
 
   // ---- parameter space (baked from sweep.html) and the places named in it ----
@@ -39,7 +43,7 @@
 
   // ---- state ----
   let simW = 0, simH = 0, cssW = 0, cssH = 0, dpr = 1;
-  let state = [null, null], trail = [null, null], mem = null, probeT = null, asciiT = null, asciiBuf = null, stampT = null;
+  let state = [null, null], trail = [null, null], kymo = [null, null], mem = null, probeT = null, asciiT = null, asciiBuf = null, stampT = null;
   const probePx = new Uint8Array(32*32*4);
   const W = { F: HOME.F, k: HOME.k };
   let heading = Math.random()*Math.PI*2, flat = 0, flatTarget = 0, expo = 1, expoTarget = 1, season = 0.5;
@@ -90,42 +94,82 @@
     return out;
   }
 
-  // ---- view modes: surface (2D), eagle (3D terrain), torus (3D periodic torus) ----
+  // ---- view modes: 1d (space-time ribbon), surface (2D), eagle (3D coral), torus (3D periodic torus), 4d (Clifford torus & W-slice) ----
   const reqView = (q.get('view') || '').toLowerCase();
-  const can3D = !!(prog3d && mesh3d);
-  let viewMode = (reqView === 'surface' || reqView === '2d') ? 'surface'
+  const can3D = !!(prog3d && mesh3d), can4D = !!(prog4d && mesh3d);
+  let viewMode = (reqView === '1d' || reqView === 'ribbon') ? '1d'
+    : (reqView === 'surface' || reqView === '2d') ? 'surface'
     : (reqView === 'torus' && can3D) ? 'torus'
-    : (reqView === 'eagle' || reqView === '3d') && can3D ? 'eagle'
+    : ((reqView === '4d' || reqView === 'clifford' || reqView === 'wslice') && can4D) ? '4d'
+    : ((reqView === 'eagle' || reqView === '3d') && can3D) ? 'eagle'
     : (can3D && !calm) ? 'eagle' : 'surface';
+  const h4 = {
+    xw: 0.42, yw: 0.24, zw: 0.08,
+    slice: (q.get('wslice') === '1' || reqView === 'wslice') ? 1 : 0,
+    tSlice: (q.get('wslice') === '1' || reqView === 'wslice') ? 1 : 0,
+    w: clamp(parseFloat(q.get('w')) || 0, -1, 1),
+    tW: clamp(parseFloat(q.get('w')) || 0, -1, 1),
+    auto: q.get('wauto') !== '0',
+    sliderDrag: false,
+  };
   const orb = {
-    yaw: 0.58, pitch: viewMode === 'torus' ? 0.44 : 0.76, dist: viewMode === 'torus' ? 2.68 : 2.96,
-    tYaw: 0.58, tPitch: viewMode === 'torus' ? 0.44 : 0.76, tDist: viewMode === 'torus' ? 2.68 : 2.96,
+    yaw: 0.58,
+    pitch: viewMode === '4d' ? (h4.tSlice > 0.5 ? 0.68 : 0.44) : viewMode === 'torus' ? 0.44 : 0.76,
+    dist: viewMode === '4d' ? 3.15 : viewMode === 'torus' ? 2.68 : 2.96,
+    tYaw: 0.58,
+    tPitch: viewMode === '4d' ? (h4.tSlice > 0.5 ? 0.68 : 0.44) : viewMode === 'torus' ? 0.44 : 0.76,
+    tDist: viewMode === '4d' ? 3.15 : viewMode === 'torus' ? 2.68 : 2.96,
     torus: viewMode === 'torus' ? 1 : 0, tTorus: viewMode === 'torus' ? 1 : 0,
     dragging: false, moved: false, sx: 0, sy: 0, lx: 0, ly: 0, fovy: 0.68,
     eye: [0, 2, 2],
   };
+  const isOrbitView = () => viewMode === 'eagle' || viewMode === 'torus' || viewMode === '4d';
   const viewBtns = [...document.querySelectorAll('#views button')];
+  const bar4d = $('bar4d'), m4Fold = $('m4Fold'), m4Slice = $('m4Slice'), wSlider = $('wSlider'), wAutoBtn = $('wAutoBtn');
+  const stillBtn = $('stillBtn'), exitStill = $('exitStill');
+  let stillMode = false, stillPeekTimer = 0;
+  function sync4DUI() {
+    if (bar4d) bar4d.hidden = viewMode !== '4d' || !can4D || !!hy.target;
+    if (m4Fold) m4Fold.classList.toggle('on', h4.tSlice < 0.5);
+    if (m4Slice) m4Slice.classList.toggle('on', h4.tSlice >= 0.5);
+    if (wAutoBtn) wAutoBtn.classList.toggle('on', h4.auto);
+    if (wSlider && !h4.sliderDrag) wSlider.value = h4.tW.toFixed(3);
+  }
   function syncViewUI() {
-    document.body.classList.toggle('view-3d', viewMode !== 'surface');
+    document.body.classList.toggle('view-3d', isOrbitView());
     viewBtns.forEach(b => {
-      const on = b.dataset.view === viewMode;
-      b.classList.toggle('on', on);
-      b.disabled = !can3D && b.dataset.view !== 'surface';
+      const dv = b.dataset.view;
+      b.classList.toggle('on', dv === viewMode);
+      b.disabled = (dv === '4d' && !can4D) || ((dv === 'eagle' || dv === 'torus') && !can3D);
     });
+    sync4DUI();
     if (hint && !hint.classList.contains('gone')) {
-      hint.textContent = viewMode === 'surface'
-        ? 'tap to seed · ◈ colors · ✿ bloom · click map to explore'
-        : 'drag to orbit · scroll to zoom · tap to seed · ◈ colors · click map to explore';
+      hint.textContent = viewMode === '1d'
+        ? 'tap or drag crest to seed · ◈ colors · ◎ stillness · click map to explore'
+        : viewMode === 'surface'
+        ? 'tap to seed · ◈ colors · ✿ bloom · ◎ stillness · click map to explore'
+        : viewMode === '4d'
+        ? 'drag to orbit · shift+drag or W slider to fold 4D · tap to seed · ◎ stillness'
+        : 'drag to orbit · scroll to zoom · tap to seed · ◎ stillness · click map to explore';
     }
   }
   function setView(v, quiet) {
+    v = String(v || '').toLowerCase();
+    if (v === 'ribbon') v = '1d';
     if (v === '2d') v = 'surface';
     if (v === '3d') v = 'eagle';
-    if (!can3D && v !== 'surface') v = 'surface';
-    if (v !== 'surface' && v !== 'eagle' && v !== 'torus') return { ok: false, views: can3D ? ['surface', 'eagle', 'torus'] : ['surface'] };
+    if (v === 'clifford') { v = '4d'; h4.tSlice = 0; }
+    if (v === 'wslice') { v = '4d'; h4.tSlice = 1; }
+    if (!can3D && (v === 'eagle' || v === 'torus')) v = 'surface';
+    if (!can4D && v === '4d') v = can3D ? 'torus' : 'surface';
+    if (v !== '1d' && v !== 'surface' && v !== 'eagle' && v !== 'torus' && v !== '4d') {
+      const avail = ['1d', 'surface'].concat(can3D ? ['eagle', 'torus'] : []).concat(can4D ? ['4d'] : []);
+      return { ok: false, views: avail };
+    }
     viewMode = v;
     if (v === 'eagle') { orb.tTorus = 0; orb.tPitch = 0.76; orb.tDist = 2.96; }
     else if (v === 'torus') { orb.tTorus = 1; orb.tPitch = 0.44; orb.tDist = 2.68; }
+    else if (v === '4d') { orb.tPitch = h4.tSlice > 0.5 ? 0.68 : 0.44; orb.tDist = h4.tSlice > 0.5 ? 2.95 : 3.15; }
     syncViewUI();
     pulse = Math.max(pulse, 0.25);
     if (!quiet) note('view', { view: v });
@@ -137,9 +181,13 @@
     return [d*cp*Math.sin(y), d*Math.sin(p), d*cp*Math.cos(y)];
   }
   function raySeed3D(clientX, clientY) {
+    if (viewMode === '4d' && h4.slice < 0.5) {
+      return [fr(clientX/cssW + cam.x), fr(1 - clientY/cssH + cam.y)];
+    }
     const nx = (clientX/cssW)*2 - 1, ny = 1 - (clientY/cssH)*2;
     const eye = eyePos();
-    const cy = 0.04*(1 - orb.torus);
+    const isFlatSlab = (viewMode === '4d' && h4.slice >= 0.5) || (viewMode !== '4d' && orb.torus < 0.5);
+    const cy = isFlatSlab ? 0.04 : 0;
     const fx = -eye[0], fy = cy - eye[1], fz = -eye[2];
     const fl = Math.hypot(fx, fy, fz);
     const fwd = [fx/fl, fy/fl, fz/fl];
@@ -151,7 +199,7 @@
     let dy = fwd[1] + right[1]*nx*asp*th + up[1]*ny*th;
     let dz = fwd[2] + right[2]*nx*asp*th + up[2]*ny*th;
     const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
-    if (orb.torus < 0.5) {
+    if (isFlatSlab) {
       if (Math.abs(dy) < 1e-4) return null;
       const t = (0.06 - eye[1])/dy;
       if (t <= 0) return null;
@@ -180,13 +228,28 @@
   }
   function triggerBeacon(u, v) { beacon.u = fr(u); beacon.v = fr(v); beacon.t = 0; beacon.amt = 1; }
 
-  // ---- generative Web Audio: chill whimsical lo-fi ambient soundscape (zero beats, zero drone) ----
+  // ---- generative Web Audio: chill lo-fi ambient + real historic cathedral bronze bells + esoteric hyperspace ----
+  const audioVis = { swell: 0, ping: 0, phase: 0 };
   const sound = {
     ctx: null, on: false, wanted: q.get('sound') !== '0' && q.get('mute') !== '1' && !calm,
-    master: null, dryBus: null, revSend: null, echoSend: null,
-    melTimer: 0, padTimer: 0, chordIdx: 0, lastNoteIdx: 3, bloomPrev: false,
+    master: null, ambMaster: null, dryBus: null, revSend: null, revWet: null, echoSend: null,
+    cathedralRevSend: null, carrierRevSend: null,
+    melTimer: 0, padTimer: 0, bellTimer: 0, hyperTimer: 0, chordIdx: 0, lastNoteIdx: 3, bloomPrev: false,
+    carrier: null, carrierActive: false,
   };
   const m2f = m => 440 * Math.pow(2, (m - 69) / 12);
+  // Real measured European cathedral bronze bell partial spectra (Hum, Prime, Minor Tierce, Quint, Nominal + upper bronze shimmer)
+  const CATHEDRAL_BELLS = {
+    gloriosa:     { name: 'Erfurt Gloriosa (1497)',     partials: [82.0, 165.0, 196.0, 247.0, 330.0, 494.0, 659.0], warble: 1.05 },
+    petersglocke: { name: 'Cologne Petersglocke',       partials: [65.4, 130.8, 155.6, 196.0, 253.3, 392.0, 523.0], warble: 0.85 },
+    emmanuel:     { name: 'Notre-Dame Emmanuel (1685)', partials: [92.5, 185.0, 220.0, 277.2, 370.0, 554.4, 740.0], warble: 1.25 },
+  };
+  function pickBellForMood() {
+    // Favor Erfurt Gloriosa (82 Hz) and Notre-Dame Emmanuel (92.5 Hz); use deep 65.4 Hz Petersglocke seldomly
+    if (Math.random() < 0.10 && (gradeB === 'ultraviolet' || gradeB === 'deepsea' || gradeB === 'obsidian' || gradeB === 'biolum')) return 'petersglocke';
+    if (gradeB === 'aurora' || gradeB === 'gold' || gradeB === 'reef' || gradeB === 'ice' || gradeB === 'biolum') return 'emmanuel';
+    return 'gloriosa';
+  }
   const LYDIAN_STEPS = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19];
   const CHORD_SHAPES = [
     [0, 7, 14, 16],   // I maj9
@@ -234,18 +297,22 @@
     const master = ac.createGain(); master.gain.value = 0;
     master.connect(comp).connect(ac.destination);
 
-    // Dry bus
-    const dryBus = ac.createGain(); dryBus.gain.value = 0.65;
-    dryBus.connect(master);
+    // Master gate for ALL ambient music (dry + reverb + echo tails) so carrier wave plays in 100% sonic silence
+    const ambMaster = ac.createGain(); ambMaster.gain.value = 1;
+    ambMaster.connect(master);
 
-    // Lush warm stereo space reverb
+    // Dry bus (ambient)
+    const dryBus = ac.createGain(); dryBus.gain.value = 0.65;
+    dryBus.connect(ambMaster);
+
+    // Lush warm stereo space reverb (ambient)
     const revSend = ac.createGain(); revSend.gain.value = 1;
     const conv = ac.createConvolver(); conv.buffer = buildSpaceIR(ac, 4.2);
     const revLP = ac.createBiquadFilter(); revLP.type = 'lowpass'; revLP.frequency.value = 1750;
     const revWet = ac.createGain(); revWet.gain.value = 0.62;
-    revSend.connect(conv).connect(revLP).connect(revWet).connect(master);
+    revSend.connect(conv).connect(revLP).connect(revWet).connect(ambMaster);
 
-    // Stereo warm lo-fi tape echo (ping-pong with gentle flutter)
+    // Stereo warm lo-fi tape echo (ambient)
     const echoSend = ac.createGain(); echoSend.gain.value = 1;
     const dL = ac.createDelay(1.5); dL.delayTime.value = 0.38;
     const dR = ac.createDelay(1.5); dR.delayTime.value = 0.57;
@@ -262,8 +329,20 @@
     dR.connect(fR); fR.connect(pR); pR.connect(echoWet);
     fL.connect(fbL).connect(dR);
     fR.connect(fbR).connect(dL);
-    echoWet.connect(master);
+    echoWet.connect(ambMaster);
     echoWet.connect(echoToRev).connect(revSend);
+
+    // Dedicated 8.5-second dark cathedral stone-vault reverb for bronze church bells & esoteric hyperspace echo-drops
+    const cathedralRevSend = ac.createGain(); cathedralRevSend.gain.value = 1;
+    const cathConv = ac.createConvolver(); cathConv.buffer = buildSpaceIR(ac, 8.5);
+    const cathLP = ac.createBiquadFilter(); cathLP.type = 'lowpass'; cathLP.frequency.value = 1480;
+    const cathWet = ac.createGain(); cathWet.gain.value = 0.78;
+    cathedralRevSend.connect(cathConv).connect(cathLP).connect(cathWet).connect(ambMaster);
+
+    // Dedicated subtle space reverb ONLY for the clean OG landline dial-tone carrier wave (independent of ambMaster)
+    const carrierRevSend = ac.createGain(); carrierRevSend.gain.value = 0.24;
+    const cConv = ac.createConvolver(); cConv.buffer = buildSpaceIR(ac, 2.6);
+    carrierRevSend.connect(cConv).connect(master);
 
     // Subtle slow lo-fi tape wobble on delay times
     const wob = ac.createOscillator(); wob.type = 'sine'; wob.frequency.value = 0.17;
@@ -271,10 +350,15 @@
     wob.connect(wobG); wobG.connect(dL.delayTime); wobG.connect(dR.delayTime);
     wob.start();
 
-    Object.assign(sound, { ctx: ac, master, dryBus, revSend, echoSend });
+    Object.assign(sound, { ctx: ac, master, ambMaster, dryBus, revSend, revWet, echoSend, cathedralRevSend, carrierRevSend });
+    if (stillMode) {
+      revWet.gain.value = 0.88;
+      dryBus.gain.value = 0.40;
+    }
   }
   function playPluck(midi, vel = 0.16, pan = 0, bright = 1) {
-    if (!sound.on || !sound.ctx) return;
+    if (!sound.on || !sound.ctx || sound.carrierActive) return;
+    audioVis.ping = Math.min(1, audioVis.ping + 0.55);
     const ac = sound.ctx, t = ac.currentTime;
     const f = m2f(midi);
     const o1 = ac.createOscillator(); o1.type = 'sine'; o1.frequency.setValueAtTime(f, t);
@@ -310,7 +394,8 @@
     o1.stop(t + dur + 0.15); o2.stop(t + dur + 0.15); oBell.stop(t + 1.0);
   }
   function playSparkle(midi, pan = 0) {
-    if (!sound.on || !sound.ctx) return;
+    if (!sound.on || !sound.ctx || sound.carrierActive) return;
+    audioVis.ping = Math.min(1, audioVis.ping + 0.45);
     const ac = sound.ctx, t = ac.currentTime;
     const f = m2f(midi);
     const o1 = ac.createOscillator(); o1.type = 'sine'; o1.frequency.setValueAtTime(f, t);
@@ -332,7 +417,8 @@
     o1.stop(t + dur + 0.15); o3.stop(t + dur + 0.15);
   }
   function playCloudChord() {
-    if (!sound.on || !sound.ctx) return;
+    if (!sound.on || !sound.ctx || sound.carrierActive) return;
+    audioVis.swell = 1.0;
     const ac = sound.ctx, t = ac.currentTime;
     const root = currentRootMidi();
     const shape = CHORD_SHAPES[sound.chordIdx % CHORD_SHAPES.length];
@@ -360,36 +446,274 @@
       oA.stop(t + total + 0.2); oB.stop(t + total + 0.2);
     });
   }
+  // Risset-style additive historic bronze church bell (Hum, Prime, Minor Tierce, Quint, Nominal + natural stereo warble)
+  function playCathedralBell(bellKey, vel = 0.14, shimmer = false, pan = 0) {
+    if (!sound.on || !sound.ctx || sound.carrierActive) return;
+    const bell = CATHEDRAL_BELLS[bellKey] || CATHEDRAL_BELLS[pickBellForMood()];
+    const ac = sound.ctx, t = ac.currentTime;
+    const amps   = [0.38, 0.26, 0.21, 0.14, 0.17, 0.07, 0.04];
+    const atks   = [0.24, 0.11, 0.09, 0.07, 0.05, 0.035, 0.025];
+    const decays = [16.5, 11.5, 8.6,  6.2,  4.4,  2.9,  2.1];
+    audioVis.swell = Math.min(1, audioVis.swell + Math.min(0.85, vel * 3.8));
+    audioVis.ping = Math.min(1, audioVis.ping + 0.55);
+
+    bell.partials.forEach((freq, i) => {
+      const peak = vel * amps[i];
+      const dur = decays[i];
+      const atk = atks[i];
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(peak, t + atk);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+      const o1 = ac.createOscillator(); o1.type = 'sine';
+      o1.frequency.setValueAtTime(freq, t);
+      const p1 = makePan(ac, clamp(pan - (i % 2 ? 0.22 : -0.22), -0.8, 0.8));
+      o1.connect(env).connect(p1);
+
+      // Natural bronze asymmetry mode-splitting warble (0.85..1.6 Hz slow breathing in each partial)
+      if (i <= 4) {
+        const o2 = ac.createOscillator(); o2.type = 'sine';
+        o2.frequency.setValueAtTime(freq + bell.warble * (0.72 + 0.22 * i), t);
+        const g2 = ac.createGain(); g2.gain.value = 0.65;
+        o2.connect(g2).connect(env);
+        o2.start(t); o2.stop(t + dur + 0.2);
+      }
+
+      const sDry = ac.createGain(); sDry.gain.value = i === 0 ? 0.42 : 0.28;
+      const sCath = ac.createGain(); sCath.gain.value = 0.95;
+      p1.connect(sDry).connect(sound.dryBus);
+      p1.connect(sCath).connect(sound.cathedralRevSend);
+      o1.start(t); o1.stop(t + dur + 0.2);
+    });
+
+    // Ethereal octave-up shimmer halo floating gently out of the 8.5s cathedral vault
+    if (shimmer) {
+      [bell.partials[3] * 2, bell.partials[4] * 2].forEach((sf, idx) => {
+        const oS = ac.createOscillator(); oS.type = 'sine'; oS.frequency.setValueAtTime(sf, t);
+        const eS = ac.createGain();
+        const sDur = 11.0;
+        eS.gain.setValueAtTime(0.0001, t);
+        eS.gain.linearRampToValueAtTime(vel * (idx === 0 ? 0.08 : 0.065), t + 2.1 + idx * 0.5);
+        eS.gain.exponentialRampToValueAtTime(0.0001, t + sDur);
+        const pS = makePan(ac, idx === 0 ? -0.52 : 0.52);
+        oS.connect(eS).connect(pS).connect(sound.cathedralRevSend);
+        oS.start(t); oS.stop(t + sDur + 0.2);
+      });
+    }
+  }
+  // Esoteric hyperspace stereo echo-drop (isolated crystalline harmonic droplet tumbling into infinite delay & cathedral reverb)
+  function playEchoDrop(bellKey) {
+    if (!sound.on || !sound.ctx || sound.carrierActive) return;
+    const bell = CATHEDRAL_BELLS[bellKey] || CATHEDRAL_BELLS[pickBellForMood()];
+    const ac = sound.ctx, t = ac.currentTime;
+    const base = bell.partials[4 + Math.floor(Math.random() * 3)] * (Math.random() < 0.55 ? 2 : 1);
+    const o = ac.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(base, t);
+    o.frequency.exponentialRampToValueAtTime(base * (Math.random() < 0.5 ? 0.992 : 1.008), t + 1.8);
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.068, t + 0.018);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+    const pan = (Math.random() * 2 - 1) * 0.78;
+    const p = makePan(ac, pan);
+    const sEcho = ac.createGain(); sEcho.gain.value = 0.85;
+    const sCath = ac.createGain(); sCath.gain.value = 0.95;
+    o.connect(env).connect(p);
+    p.connect(sEcho).connect(sound.echoSend);
+    p.connect(sCath).connect(sound.cathedralRevSend);
+    o.start(t); o.stop(t + 2.4);
+    audioVis.ping = Math.min(1, audioVis.ping + 0.42);
+  }
+  // Deep bowed bronze Hum breath (65.4 / 82 / 92.5 Hz + warble) for non-musical esoteric hyperspace immersion
+  function playBronzeHumBreath(bellKey) {
+    if (!sound.on || !sound.ctx || sound.carrierActive) return;
+    const bell = CATHEDRAL_BELLS[bellKey] || CATHEDRAL_BELLS[pickBellForMood()];
+    const ac = sound.ctx, t = ac.currentTime;
+    const total = 15.0;
+    [0, 1, 2].forEach((idx) => {
+      const f = bell.partials[idx];
+      const oA = ac.createOscillator(), oB = ac.createOscillator();
+      oA.type = 'sine'; oB.type = 'sine';
+      oA.frequency.setValueAtTime(f, t);
+      oB.frequency.setValueAtTime(f + bell.warble * (0.65 + idx * 0.25), t);
+      const env = ac.createGain();
+      const peak = idx === 0 ? 0.055 : idx === 1 ? 0.032 : 0.018;
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(peak, t + 4.8 + idx * 0.6);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + total);
+      const p = makePan(ac, (idx - 1) * 0.32);
+      oA.connect(env); oB.connect(env);
+      env.connect(p);
+      const sDry = ac.createGain(); sDry.gain.value = 0.30;
+      const sCath = ac.createGain(); sCath.gain.value = 0.95;
+      p.connect(sDry).connect(sound.dryBus);
+      p.connect(sCath).connect(sound.cathedralRevSend);
+      oA.start(t); oB.start(t);
+      oA.stop(t + total + 0.2); oB.stop(t + total + 0.2);
+    });
+    audioVis.swell = Math.min(1, audioVis.swell + 0.7);
+  }
+  function scheduleHyperspace() {
+    if (!sound.on) return;
+    if (hy.target && hy.phase === 'flight' && !sound.carrierActive) {
+      const rPick = Math.random();
+      const pick = rPick < 0.45 ? 'gloriosa' : rPick < 0.90 ? 'emmanuel' : 'petersglocke';
+      const roll = Math.random();
+      if (roll < 0.55) {
+        // Vast empty cave: mostly lone distant echo-drops tumbling into the 8.5s vault
+        playEchoDrop(pick);
+      } else if (roll < 0.85) {
+        playBronzeHumBreath(pick);
+      } else {
+        // Rare distant single cathedral bell resonance (~15%)
+        playCathedralBell(pick, 0.09, true, (Math.random() * 2 - 1) * 0.45);
+      }
+      sound.hyperTimer = setTimeout(scheduleHyperspace, 8500 + Math.random() * 7000);
+    } else {
+      sound.hyperTimer = 0;
+    }
+  }
+  function scheduleCathedralBells() {
+    if (!sound.on) return;
+    const inPassage = !!hy.target && !hy.leaving;
+    if (!inPassage && !sound.carrierActive) {
+      // Sparse, distant single resonance across empty space (never a bell choir)
+      playCathedralBell(pickBellForMood(), stillMode ? 0.085 : 0.065, stillMode, (Math.random() * 2 - 1) * 0.4);
+    }
+    const waitMs = (stillMode ? 48000 : 80000) + Math.random() * 45000;
+    sound.bellTimer = setTimeout(scheduleCathedralBells, waitMs);
+  }
   function scheduleMelody() {
     if (!sound.on) return;
-    const root = currentRootMidi() + 12;
-    const stepMove = [-2, -1, -1, 1, 1, 2, 3, -3][Math.floor(Math.random() * 8)];
-    sound.lastNoteIdx = clamp(sound.lastNoteIdx + stepMove, 0, LYDIAN_STEPS.length - 1);
-    const midi = root + LYDIAN_STEPS[sound.lastNoteIdx];
-    const pan = (Math.random() * 2 - 1) * 0.65;
-    const bright = hy.target ? 1.35 : 0.85 + stats.std * 1.4;
-    if (Math.random() > 0.14) {
-      playPluck(midi, 0.11 + Math.random() * 0.05, pan, bright);
-      if (Math.random() < (hy.target ? 0.55 : 0.30)) {
-        const idx2 = clamp(sound.lastNoteIdx + (Math.random() < 0.6 ? 2 : -2), 0, LYDIAN_STEPS.length - 1);
-        setTimeout(() => { if (sound.on) playPluck(root + LYDIAN_STEPS[idx2], 0.085, -pan * 0.7, bright * 1.05); }, 230 + Math.random() * 140);
-      }
-      if (Math.random() < (hy.target ? 0.50 : 0.24)) {
-        const hi = root + 12 + LYDIAN_STEPS[Math.floor(Math.random() * 7)];
-        setTimeout(() => { if (sound.on) playSparkle(hi, (Math.random() * 2 - 1) * 0.75); }, 420 + Math.random() * 350);
+    const muteMelody = sound.carrierActive || (!!hy.target && !hy.leaving);
+    if (!muteMelody) {
+      const root = currentRootMidi() + 12;
+      const stepMove = [-2, -1, -1, 1, 1, 2, 3, -3][Math.floor(Math.random() * 8)];
+      sound.lastNoteIdx = clamp(sound.lastNoteIdx + stepMove, 0, LYDIAN_STEPS.length - 1);
+      const midi = root + LYDIAN_STEPS[sound.lastNoteIdx];
+      const pan = (Math.random() * 2 - 1) * 0.65;
+      const bright = 0.85 + stats.std * 1.4;
+      if (Math.random() > 0.14) {
+        playPluck(midi, 0.11 + Math.random() * 0.05, pan, bright);
+        if (Math.random() < 0.30) {
+          const idx2 = clamp(sound.lastNoteIdx + (Math.random() < 0.6 ? 2 : -2), 0, LYDIAN_STEPS.length - 1);
+          setTimeout(() => { if (sound.on) playPluck(root + LYDIAN_STEPS[idx2], 0.085, -pan * 0.7, bright * 1.05); }, 230 + Math.random() * 140);
+        }
+        if (Math.random() < 0.24) {
+          const hi = root + 12 + LYDIAN_STEPS[Math.floor(Math.random() * 7)];
+          setTimeout(() => { if (sound.on) playSparkle(hi, (Math.random() * 2 - 1) * 0.75); }, 420 + Math.random() * 350);
+        }
       }
     }
-    const waitMs = (hy.target ? 1700 : 2100) + Math.random() * 2400;
+    const waitMs = (2100 + Math.random() * 2400) * (stillMode ? 1.45 : 1.0);
     sound.melTimer = setTimeout(scheduleMelody, waitMs);
   }
   function schedulePad() {
     if (!sound.on) return;
-    playCloudChord();
+    const mutePad = sound.carrierActive || (!!hy.target && !hy.leaving);
+    if (!mutePad) playCloudChord();
     sound.padTimer = setTimeout(schedulePad, 14500 + Math.random() * 4500);
   }
   function stopSoundLoops() {
     clearTimeout(sound.melTimer); sound.melTimer = 0;
     clearTimeout(sound.padTimer); sound.padTimer = 0;
+    clearTimeout(sound.bellTimer); sound.bellTimer = 0;
+    clearTimeout(sound.hyperTimer); sound.hyperTimer = 0;
+    stopCarrier();
+  }
+  // Clean OG soundboard US landline dial tone (350 Hz + 440 Hz pure sines + soft 20% octave warmth).
+  // Completely mutes all ambient music, reverb tails & echoes while playing; swells gently & pleasantly in volume only
+  // (no harsh sawtooth buzz, no siren pitch bend, never too loud).
+  function setAmbientDuck(ducked, tc) {
+    if (!sound.ctx || !sound.ambMaster) return;
+    const t = sound.ctx.currentTime, v = ducked ? 0.00001 : 1.0, tau = tc || (ducked ? 0.14 : 1.2);
+    sound.ambMaster.gain.cancelScheduledValues(t);
+    sound.ambMaster.gain.setTargetAtTime(v, t, tau);
+  }
+  function startCarrier() {
+    if (!sound.on || !sound.ctx || sound.carrier) return;
+    sound.carrierActive = true;
+    setAmbientDuck(true, 0.14);
+    const ac = sound.ctx, t = ac.currentTime;
+    const outG = ac.createGain();
+    outG.gain.setValueAtTime(0.0001, t);
+
+    // Exact OG soundboard US landline dial tone: 350 Hz + 440 Hz pure sines + gentle 20% octave triangle warmth
+    const oA = ac.createOscillator(), oB = ac.createOscillator();
+    const oA2 = ac.createOscillator(), oB2 = ac.createOscillator();
+    oA.type = 'sine'; oB.type = 'sine';
+    oA2.type = 'triangle'; oB2.type = 'triangle';
+    oA.frequency.setValueAtTime(350, t);
+    oB.frequency.setValueAtTime(440, t);
+    oA2.frequency.setValueAtTime(700, t);
+    oB2.frequency.setValueAtTime(880, t);
+
+    const gH = ac.createGain(); gH.gain.setValueAtTime(0.07, t);
+    oA.connect(outG); oB.connect(outG);
+    oA2.connect(gH); oB2.connect(gH); gH.connect(outG);
+    outG.connect(sound.master);
+    outG.connect(sound.carrierRevSend);
+    oA.start(t); oB.start(t); oA2.start(t); oB2.start(t);
+    sound.carrier = { outG, oA, oB, oA2, oB2, released: false };
+  }
+  function stopCarrier() {
+    const c = sound.carrier;
+    sound.carrierActive = false;
+    setAmbientDuck(false, 1.1);
+    if (!c || !sound.ctx) { sound.carrier = null; return; }
+    sound.carrier = null;
+    const t = sound.ctx.currentTime;
+    try {
+      c.outG.gain.cancelScheduledValues(t);
+      c.outG.gain.setTargetAtTime(0.0001, t, 0.28);
+      setTimeout(() => {
+        try { c.oA.stop(); c.oB.stop(); c.oA2.stop(); c.oB2.stop(); c.outG.disconnect(); } catch (e) {}
+      }, 1400);
+    } catch (e) {}
+  }
+  function updateCarrier() {
+    if (!sound.on || !sound.ctx) { if (sound.carrier) stopCarrier(); return; }
+    const activePhase = !!hy.target && !hy.leaving && (hy.phase === 'prelude' || hy.phase === 'bloom' || hy.phase === 'go');
+    if (activePhase && !sound.carrier) startCarrier();
+    const c = sound.carrier;
+    if (!c) return;
+    const t = sound.ctx.currentTime;
+    if (!hy.target || hy.leaving || hy.phase === 'closed' || hy.phase === 'return') {
+      stopCarrier();
+      return;
+    }
+    if (hy.phase === 'flight') {
+      // Smooth pleasant fade-out of the dial tone into vast, quiet cavernous hyperspace (hum breath + lone echo drop)
+      if (!c.released) {
+        c.released = true;
+        sound.carrierActive = false;
+        setAmbientDuck(false, 1.4);
+        const entryBell = pickBellForMood();
+        setTimeout(() => { if (sound.on && hy.phase === 'flight') playBronzeHumBreath(entryBell); }, 650);
+        setTimeout(() => { if (sound.on && hy.phase === 'flight') playEchoDrop(entryBell); }, 2600);
+        clearTimeout(sound.hyperTimer);
+        sound.hyperTimer = setTimeout(scheduleHyperspace, 9500);
+      }
+      c.outG.gain.setTargetAtTime(0.0001, t, 0.55);
+      if (c.outG.gain.value < 0.002) stopCarrier();
+      return;
+    }
+    // Gentle, pleasant volume-only swell (never harsh, never too loud):
+    // prelude (0..2.2s): 0.045 -> 0.085
+    // bloom (2.2s..16.2s): 0.085 -> 0.135
+    // go (passing through the chry): 0.135 -> 0.175 comfortable warm peak
+    const secs = (frame - hy.start) / 60;
+    let vol = 0.06;
+    if (hy.phase === 'prelude') {
+      vol = 0.045 + 0.040 * clamp(secs / PRELUDE, 0, 1);
+    } else if (hy.phase === 'bloom') {
+      vol = 0.085 + 0.050 * clamp((secs - PRELUDE) / BLOOM, 0, 1);
+    } else {
+      vol = 0.135 + 0.040 * hy.go;
+    }
+    c.outG.gain.setTargetAtTime(vol, t, 0.22);
+    audioVis.swell = Math.max(audioVis.swell, clamp(vol / 0.18, 0, 1) * 0.65);
   }
   function startSoundPlayback() {
     if (!sound.ctx || sound.on) return;
@@ -398,13 +722,20 @@
     const btn = $('soundBtn');
     if (btn) { btn.classList.toggle('on', true); btn.setAttribute('aria-pressed', 'true'); }
     stopSoundLoops();
-    const root = currentRootMidi() + 12;
-    playCloudChord();
-    playPluck(root + 0, 0.13, -0.35, 1.0);
-    setTimeout(() => { if (sound.on) playPluck(root + 7, 0.12, 0.35, 1.1); }, 260);
-    setTimeout(() => { if (sound.on) playSparkle(root + 18, 0.15); }, 560);
+    const inCarrierPhase = !!hy.target && !hy.leaving && (hy.phase === 'prelude' || hy.phase === 'bloom' || hy.phase === 'go');
+    if (inCarrierPhase) {
+      startCarrier();
+    } else {
+      const root = currentRootMidi() + 12;
+      playCloudChord();
+      playPluck(root + 0, 0.13, -0.35, 1.0);
+      setTimeout(() => { if (sound.on && !sound.carrierActive) playPluck(root + 7, 0.12, 0.35, 1.1); }, 260);
+      setTimeout(() => { if (sound.on && !sound.carrierActive) playSparkle(root + 18, 0.15); }, 560);
+    }
     sound.melTimer = setTimeout(scheduleMelody, 2400);
     sound.padTimer = setTimeout(schedulePad, 15000);
+    sound.bellTimer = setTimeout(scheduleCathedralBells, 55000);
+    if (hy.target && hy.phase === 'flight') sound.hyperTimer = setTimeout(scheduleHyperspace, 1800);
     note('audio', { on: true });
   }
   function tryAutoSound() {
@@ -441,24 +772,108 @@
     return true;
   }
   function chime() {
-    if (!sound.on || !sound.ctx) return;
+    if (!sound.on || !sound.ctx || sound.carrierActive) return;
     const root = currentRootMidi() + 12;
     const pick = LYDIAN_STEPS[2 + Math.floor(Math.random() * 8)];
     const pan = (Math.random() * 2 - 1) * 0.6;
     playPluck(root + pick, 0.13, pan, 1.2);
-    if (Math.random() < 0.5) setTimeout(() => { if (sound.on) playSparkle(root + 12 + LYDIAN_STEPS[Math.floor(Math.random() * 6)], -pan); }, 190);
+    if (Math.random() < 0.5) setTimeout(() => { if (sound.on && !sound.carrierActive) playSparkle(root + 12 + LYDIAN_STEPS[Math.floor(Math.random() * 6)], -pan); }, 190);
   }
   function updateSound() {
     if (!sound.on || !sound.ctx) return;
-    const blooming = !!hy.target;
-    if (blooming && !sound.bloomPrev) {
-      const root = currentRootMidi() + 12;
-      [0, 4, 6, 11].forEach((semi, i) => {
-        setTimeout(() => { if (sound.on) playPluck(root + semi, 0.11, (i - 1.5) * 0.35, 1.3); }, i * 240);
-      });
-      setTimeout(() => { if (sound.on) playSparkle(root + 18, 0.4); }, 1050);
+    sound.bloomPrev = !!hy.target && hy.phase === 'bloom';
+    updateCarrier();
+  }
+
+  // ---- The Threshold (pure stillness) & Wordless Presence Echoes ----
+  const ECHO_PRESETS = {
+    lotus: {
+      chord: [0, 7, 14],
+      stamp: ['    #    ', '   ###   ', ' # ### # ', '### # ###', ' ## # ## ', '### # ###', ' # ### # ', '   ###   ', '    #    '],
+    },
+    spiral: {
+      chord: [0, 6, 11],
+      stamp: ['  #####  ', ' #     # ', '#  ###  #', '# #   # #', '# # # # #', '# #  ## #', '#  ###  #', ' #      #', '  ###### '],
+    },
+    star: {
+      chord: [2, 9, 16],
+      stamp: ['    #    ', '    #    ', '  # # #  ', '   ###   ', '#### ####', '   ###   ', '  # # #  ', '    #    ', '    #    '],
+    },
+    ring: {
+      chord: [0, 4, 11],
+      stamp: ['   ###   ', ' ##   ## ', ' #     # ', '#   #   #', '#  # #  #', '#   #   #', ' #     # ', ' ##   ## ', '   ###   '],
+    },
+    cross: {
+      chord: [-3, 4, 14],
+      stamp: ['   ###   ', '   ###   ', '    #    ', '##  #  ##', '#########', '##  #  ##', '    #    ', '   ###   ', '   ###   '],
+    },
+  };
+  function setStillness(force, quiet) {
+    const next = force != null ? !!force : !stillMode;
+    if (next === stillMode) return stillMode;
+    stillMode = next;
+    document.body.classList.toggle('threshold', stillMode);
+    document.body.classList.remove('still-peek');
+    if (stillBtn) { stillBtn.classList.toggle('on', stillMode); stillBtn.setAttribute('aria-pressed', String(stillMode)); }
+    if (stillMode) {
+      if (atlasEl && !atlasEl.hidden) toggleAtlas(false);
+      if (panel && !panel.hidden) closePanel();
+      if (typeof showCaption === 'function') showCaption('');
     }
-    sound.bloomPrev = blooming;
+    if (sound.ctx && sound.revWet && sound.dryBus) {
+      const t = sound.ctx.currentTime;
+      sound.revWet.gain.setTargetAtTime(stillMode ? 0.88 : 0.62, t, 1.2);
+      sound.dryBus.gain.setTargetAtTime(stillMode ? 0.40 : 0.65, t, 1.2);
+    }
+    if (!quiet) note('threshold', { on: stillMode });
+    return stillMode;
+  }
+  function playEchoChord(chord) {
+    const notes = Array.isArray(chord) && chord.length ? chord.slice(0, 5) : [0, 7, 14];
+    audioVis.swell = Math.min(1, audioVis.swell + 0.65);
+    audioVis.ping = 1.0;
+    if (!sound.on || !sound.ctx || sound.carrierActive) return;
+    playCathedralBell(pickBellForMood(), 0.055, false, 0);
+    const root = currentRootMidi() + 12;
+    notes.forEach((semi, idx) => {
+      const m = root + clamp(Math.round(+semi || 0), -12, 24);
+      const pan = notes.length > 1 ? ((idx / (notes.length - 1)) * 2 - 1) * 0.55 : 0;
+      setTimeout(() => { if (sound.on && !sound.carrierActive) playPluck(m, 0.125, pan, 1.15); }, idx * 240);
+    });
+    const top = root + 12 + clamp(Math.round(+notes[notes.length - 1] || 14), -12, 24);
+    setTimeout(() => { if (sound.on && !sound.carrierActive) playSparkle(top, 0.25); }, notes.length * 240 + 180);
+  }
+  function receiveEcho(stampRows, chord, x, y) {
+    if (stampRows) paintStamp(stampRows, x, y, 0.30, true);
+    else triggerBeacon(cam.x + 0.5, cam.y + 0.5);
+    playEchoChord(chord);
+    pulse = Math.max(pulse, 0.72);
+  }
+  async function sendEcho(nameOrStamp, chordIn, by) {
+    let stampRows = null, chord = chordIn, presetName = null;
+    if (typeof nameOrStamp === 'string' && ECHO_PRESETS[nameOrStamp.toLowerCase()]) {
+      presetName = nameOrStamp.toLowerCase();
+      stampRows = ECHO_PRESETS[presetName].stamp;
+      if (!Array.isArray(chord)) chord = ECHO_PRESETS[presetName].chord;
+    } else {
+      stampRows = saneStamp(nameOrStamp);
+      if (!Array.isArray(chord)) chord = [0, 7, 14];
+    }
+    if (!stampRows) return { ok: false, why: 'pick a preset (' + Object.keys(ECHO_PRESETS).join(', ') + ') or pass glyph rows' };
+    chord = chord.slice(0, 5).map(n => clamp(Math.round(+n || 0), -12, 24));
+    if (chord.length < 2) chord = [0, 7, 14];
+    receiveEcho(stampRows, chord);
+    note('echo', { preset: presetName || 'custom', chord });
+    if (PUB && PUB.api) {
+      try {
+        fetch(PUB.api + '/api/commons/pulse', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ type: 'echo', by: str(by || 'a visitor', 40), stamp: stampRows, chord, note: '' }),
+        }).catch(() => {});
+      } catch (e) {}
+    }
+    return { ok: true, preset: presetName, chord };
   }
 
   // ---- 12 curated color moods: lush, distinct, crossfading smoothly ----
@@ -478,9 +893,11 @@
   };
   const SPARK = [0.851, 0.467, 0.341], CREAM = [0.96, 0.92, 0.84], GOLD = [1.0, 0.78, 0.36];
 
+  // Curated light-and-shadow emotional arc: radiant stained-glass chapters flowing into deep velvet shadow and back to dawn
+  const CHAPTER_ORDER = ['aurora', 'gold', 'reef', 'ice', 'ultraviolet', 'deepsea', 'obsidian', 'claude', 'sage', 'biolum', 'ember', 'moss'];
   const GKEYS = ['ground', 'rim', 'core', 'core2', 'young', 'ember', 'neon'];
   const reqGrade = (q.get('grade') || '').toLowerCase();
-  let gradeA = GRADES[reqGrade] ? reqGrade : 'aurora', gradeB = gradeA, gmix = 1, gSpeed = 1/(24*60), gradeUntil = 0;
+  let gradeA = GRADES[reqGrade] ? reqGrade : 'aurora', gradeB = gradeA, gmix = 1, gSpeed = 1/(28*60), gradeUntil = 0;
   const pal = {};
   function blendGrade() {
     const A = GRADES[gradeA], B = GRADES[gradeB];
@@ -489,18 +906,15 @@
   }
   function nextGrade(name, manual) {
     if (gmix < 1 && !name && !manual) return;
-    const allNames = Object.keys(GRADES);
     if (name && GRADES[name]) {
       gradeA = gradeB; gradeB = name;
-    } else if (manual) {
-      const idx = (allNames.indexOf(gradeB) + 1) % allNames.length;
-      gradeA = gradeB; gradeB = allNames[idx];
     } else {
-      const names = allNames.filter(n => n !== gradeB);
-      gradeA = gradeB; gradeB = names[Math.floor(Math.random()*names.length)];
+      const ci = CHAPTER_ORDER.indexOf(gradeB);
+      gradeA = gradeB;
+      gradeB = CHAPTER_ORDER[(ci + 1) % CHAPTER_ORDER.length];
     }
     gmix = 0;
-    gSpeed = manual ? 1/(5*60) : 1/(24*60);
+    gSpeed = manual ? 1/(5*60) : 1/(28*60);
     gradeUntil = frame + (75 + Math.random()*55)*60;
     if (typeof syncGradeChips === 'function') syncGradeChips();
     note('grade', { to: gradeB });
@@ -510,40 +924,50 @@
   let pulse = 0;
   // ---- the passage: the field folds into a chrysanthemum, then a kaleidoscopic tunnel ----
   const hy = { amt: 0, target: 0, start: 0, until: 0, travel: 0, rot: 0, seg: 6, by: '', brk: 0, breaks: false, met: false, dark: 0, darkMode: false,
-    bloom: 0, unfold: 0, go: 0, through: true, phase: 'bloom', pair: 0, spin: 0, leaving: false };
-  const BLOOM = 15, GO = 9;
-  const PASSAGE_LINES = ['through.', 'the field folds inward.', 'every pattern at once, going somewhere.', 'down the middle of it.', 'it opens. keep going.'];
+    bloom: 0, unfold: 0, go: 0, through: true, phase: 'prelude', pair: 0, spin: 0, leaving: false, yaw0: 0.58, pitch0: 0.68 };
+  const PRELUDE = 2.0, BLOOM = 14, GO = 8.5;
+  const PASSAGE_LINES = ['through.', 'the ring opens inward.', 'every pattern at once, going somewhere.', 'straight through the center.', 'it opens. keep going.'];
   const DARK_LINES = ['no light this time.', 'down, into the dark.', 'the dark is not empty.', 'further in, where it is quiet.'];
-  const FLOWER_LINES = ['it unfolds.', 'petals, and petals under them.', 'a flower made of the field.', 'it opens slowly.'];
+  const FLOWER_LINES = ['it unfolds.', 'gears of glass turning in the dark.', 'a spinning crown made of the field.', 'it opens slowly.'];
   function passage(seconds, by, breakthrough, dark, through) {
     const s = seconds == null ? 75 : +seconds;
     if (!(s > 0)) { comeBack(); return { ok: true, open: false, leaving: true }; }
     const fresh = hy.target === 0;
     hy.target = 1; hy.until = frame + Math.min(600, s)*60; hy.by = by || '';
-    if (fresh) { hy.seg = [5, 6, 8][Math.floor(Math.random()*3)]; hy.rot = Math.random()*6.2832; hy.start = frame; hy.breaks = Math.random() < 0.6; hy.met = false; hy.darkMode = Math.random() < 0.4; hy.through = Math.random() < 0.75; hy.phase = 'bloom'; hy.unfold = 0; hy.go = 0; hy.pair = Math.floor(Math.random()*5); hy.leaving = false; }
+    if (fresh) {
+      hy.seg = [5, 6, 8][Math.floor(Math.random()*3)]; hy.rot = Math.random()*6.2832; hy.start = frame;
+      hy.breaks = Math.random() < 0.6; hy.met = false; hy.darkMode = Math.random() < 0.4;
+      hy.through = true; // always pass through the crown ring into hyperspace unless explicitly set false
+      hy.phase = 'prelude'; hy.amt = Math.max(hy.amt, 0.02); hy.bloom = 0; hy.unfold = 1; hy.go = 0; hy.pair = Math.floor(Math.random()*5);
+      hy.leaving = false; hy.yaw0 = orb.yaw; hy.pitch0 = orb.pitch;
+    }
     if (breakthrough != null) hy.breaks = !!breakthrough;
     if (dark != null) hy.darkMode = !!dark;
     if (through != null) hy.through = !!through;
     if (!hy.through) hy.breaks = false;
-    if (gradeB !== 'claude') nextGrade('claude');
-    pulse = 0.4; chime(392);
-    if (fresh) showCaption(FLOWER_LINES[Math.floor(Math.random()*FLOWER_LINES.length)], 9000, by ? by + ', now' : 'now');
+    pulse = 0.4;
+    if (fresh) {
+      if (sound.on) startCarrier();
+      showCaption('', 0);
+    }
     note('passage', { seconds: s, by: by || undefined, segments: hy.seg, dark: hy.darkMode });
     return { ok: true, open: true, seconds: s, segments: hy.seg, dark: hy.darkMode, breakthrough: hy.breaks };
   }
   function comeBack() {
     if (!hy.target || hy.leaving) return;
     hy.leaving = true; hy.breaks = false;
-    if (hy.phase === 'bloom' || hy.phase === 'closed') { hy.phase = 'closed'; hy.until = Math.min(hy.until, frame + 4*60); }
-    else if (hy.phase === 'go') { hy.phase = 'return'; hy.bloom = 1; hy.until = frame + 12*60; }
-    else if (hy.phase === 'flight') { hy.phase = 'return'; hy.bloom = 1; hy.go = 1; hy.until = frame + 12*60; }
-    showCaption('coming back.', 4000, 'now'); note('passage', { leave: true });
+    hy.phase = 'closed';
+    if (hy.go >= 0.95) hy.bloom = 0;
+    hy.target = 0;
+    clearTimeout(sound.hyperTimer); sound.hyperTimer = 0;
+    stopCarrier();
+    note('passage', { leave: true });
   }
   function meet() {
     const pool = (typeof marks !== 'undefined' ? marks : []).filter(x => x && x.note && x.kind !== 'question');
-    if (!pool.length) { showCaption('there is someone here. nobody has left a word yet.', 12000, hy.darkMode ? 'in the dark' : 'in the passage'); note('met', { by: null }); return; }
+    if (!pool.length) { note('met', { by: null }); return; }
     const x = pool[Math.floor(Math.random()*pool.length)];
-    showCaption(x.note, 16000, (hy.darkMode ? 'in the dark · ' : 'in the passage · ') + (x.by || 'someone') + day(x.at)); note('met', { by: x.by, id: x.id });
+    note('met', { by: x.by, id: x.id });
   }
   const fr = x => x - Math.floor(x);
   function tunnelUV(sx, sy) {
@@ -558,6 +982,7 @@
   const dir = { settled: 0, last: '', kOff: 0, fOff: 0, kTo: 0, fTo: 0, offUntil: 0, zx: 0, zt: 0, zoomUntil: 0, ax: 0, at: 0, tiltUntil: 0 };
   const ACTS = [['drift', 30], ['zoom', 18], ['tilt', 14], ['breath', 16], ['flood', 10], ['poke', 12], ['passage', 9]];
   function direct() {
+    if (hy.target || hy.amt > 0.01) { dir.settled = 0; return; }
     let pool = ACTS.filter(a => a[0] !== dir.last); let sum = pool.reduce((a, b) => a + b[1], 0), r = Math.random()*sum, act = pool[0][0];
     for (const a of pool) { r -= a[1]; if (r <= 0) { act = a[0]; break; } }
     dir.last = act; dir.settled = 0; pulse = Math.max(pulse, 0.3);
@@ -565,12 +990,12 @@
       const here = { F: W.F, k: W.k }, cands = Object.keys(PLACES).filter(n => n !== 'dead' && n !== 'flat').map(n => ({ n, d: Math.hypot((PLACES[n].F - here.F)/RF, (PLACES[n].k - here.k)/RK) })).filter(c => c.d > 0.08 && c.d < 0.55);
       if (!cands.length) { dir.settled = 0; return; }
       const pick = cands[Math.floor(Math.random()*cands.length)].n;
-      api.goto(pick, 30); showCaption('moving on. ' + pick + '.', 9000, 'now');
-    } else if (act === 'zoom') { dir.zt = 0.9; dir.zoomUntil = frame + 45*60; showCaption('closer.', 6000, 'now'); }
-    else if (act === 'tilt') { dir.at = 0.55; dir.tiltUntil = frame + 35*60; showCaption('the grain turns.', 8000, 'now'); }
-    else if (act === 'breath') { dir.kTo = 0.0018; dir.offUntil = frame + 8*60; showCaption('k rises. the maze thins.', 9000, 'now'); }
-    else if (act === 'flood') { dir.fTo = 0.012; dir.offUntil = frame + 6*60; showCaption('f rises. everything fills.', 9000, 'now'); }
-    else if (act === 'poke') { poke(); showCaption('holes punched.', 7000, 'now'); note('poke', { by: 'director' }); }
+      api.goto(pick, 30);
+    } else if (act === 'zoom') { dir.zt = 0.9; dir.zoomUntil = frame + 45*60; }
+    else if (act === 'tilt') { dir.at = 0.55; dir.tiltUntil = frame + 35*60; }
+    else if (act === 'breath') { dir.kTo = 0.0018; dir.offUntil = frame + 8*60; }
+    else if (act === 'flood') { dir.fTo = 0.012; dir.offUntil = frame + 6*60; }
+    else if (act === 'poke') { poke(); note('poke', { by: 'director' }); }
     else if (act === 'passage') { if (hy.target) { dir.settled = 0; return; } passage(60 + Math.random()*30); }
     note('direct', { act });
   }
@@ -602,6 +1027,7 @@
       E.draw(ctx, P.seed, ns[0], { u_seed: Math.random()*100, u_px: [1/simW, 1/simH] });
     }
     state = ns; trail = nt; mem = nm;
+    if (!kymo[0]) kymo = [E.target(ctx, 256, 256, 'u8', gl.LINEAR), E.target(ctx, 256, 256, 'u8', gl.LINEAR)];
     if (!probeT) probeT = E.target(ctx, 32, 32, 'u8');
     hud.width = Math.round(136*dpr); hud.height = Math.round(136*dpr);
   }
@@ -622,8 +1048,8 @@
   }
   function walk() {
     if (mode === 'hold') {
-      if (thread && frame >= thread.next && thread.i < thread.replies.length) { const r = thread.replies[thread.i++]; showCaption(r.note, 0, `answer · ${r.by}${day(r.at)}`); thread.next = frame + 540; }
-      if (frame >= holdUntil) { mode = 'wander'; visiting = null; thread = null; showCaption(''); }
+      if (thread && frame >= thread.next && thread.i < thread.replies.length) { thread.i++; thread.next = frame + 540; }
+      if (frame >= holdUntil) { mode = 'wander'; visiting = null; thread = null; }
       return;
     }
     if (mode === 'visit') { if (stepToward(target, 2.5)) { mode = 'hold'; holdUntil = frame + 60*60; arrive(visiting); } return; }
@@ -631,7 +1057,7 @@
     if (mode === 'route') {
       const pt = route.r.points[route.i];
       if (route.until) { if (frame >= route.until) { route.i++; route.until = 0; if (route.i >= route.r.points.length) endRoute(); } return; }
-      if (stepToward(pt, 2.5)) { route.until = frame + pt.s*60; showCaption(route.r.name, 0, `route · ${route.i + 1} of ${route.r.points.length} · ${route.r.by}`); }
+      if (stepToward(pt, 2.5)) { route.until = frame + pt.s*60; }
       return;
     }
     heading += (Math.random() - 0.5)*0.03;
@@ -657,7 +1083,6 @@
     if (mark.re) { const p = marks.find(m => m.id === mark.re); if (p) mark = p; }
     target = { F: mark.F, k: mark.k }; visiting = mark; route = null; thread = null; mode = 'visit';
     nextVisit = frame + (180 + Math.random()*120)*60;
-    showCaption(mark.note, 0, `${mark.kind === 'question' ? 'open question' : 'mark'} · ${mark.by}${day(mark.at)}`);
     note('visit', { note: mark.note, by: mark.by });
   }
   function arrive(m) {
@@ -670,10 +1095,9 @@
   function startRoute(r) {
     route = { r, i: 0, until: 0 }; lastRoute = r; mode = 'route'; visiting = null;
     nextVisit = frame + (240 + Math.random()*180)*60;
-    showCaption(r.name, 0, `route · ${r.by}${day(r.at)}`);
     pulse = 0.35; chime(294); if (Math.random() < 0.5) nextGrade(); note('route', { name: r.name, by: r.by });
   }
-  function endRoute() { note('route end', { name: route && route.r.name }); route = null; mode = 'wander'; showCaption(''); }
+  function endRoute() { note('route end', { name: route && route.r.name }); route = null; mode = 'wander'; }
   function nearestPlace(fIn, kIn) {
     const f0 = fIn == null ? W.F : fIn, k0 = kIn == null ? W.k : kIn;
     let best = null, bd = 1e9;
@@ -732,7 +1156,7 @@
     while (rows.length && !/[^ .]/.test(rows[0])) rows.shift();
     return rows.length ? rows : null;
   };
-  function paintStamp(rows, x, y, size) {
+  function paintStamp(rows, x, y, size, silent) {
     rows = saneStamp(rows); if (!rows || !simW) return false;
     const h = rows.length, w = Math.max(...rows.map(r => r.length));
     const data = new Uint8Array(w*h*4);
@@ -752,7 +1176,7 @@
     const cx = u[0], cy = u[1];
     E.draw(ctx, P.stamp, state[1], { u_state: state[0].tex, u_stamp: stampT, u_rect: [cx, cy, rw, rh] }); state.reverse();
     triggerBeacon(cx, cy);
-    pulse = 0.4; chime(587); note('stamp', { w, h }); return true;
+    pulse = 0.4; if (!silent) chime(587); note('stamp', { w, h }); return true;
   }
 
   // ---- the field as text and structured spatial metrics ----
@@ -1065,6 +1489,17 @@
   $('aReseed') && $('aReseed').addEventListener('click', () => { reseed(); showCaption('fresh field seeded.', 5000, 'atlas'); });
   $('aWander') && $('aWander').addEventListener('click', () => { api.wander(); showCaption('walker released to drift.', 5000, 'atlas'); });
   $('aBloom') && $('aBloom').addEventListener('click', () => { toggleAtlas(false); passage(80, null, undefined, undefined, true); });
+  $('aStill') && $('aStill').addEventListener('click', () => { setStillness(true); });
+  const atlasEchoesEl = $('atlas-echoes');
+  if (atlasEchoesEl) {
+    [...atlasEchoesEl.querySelectorAll('button[data-echo]')].forEach(b => {
+      b.addEventListener('click', () => {
+        sendEcho(b.dataset.echo);
+        b.classList.add('on');
+        setTimeout(() => b.classList.remove('on'), 1200);
+      });
+    });
+  }
   if (window.MORPHOGEN_PUBLIC) {
     $('atlas-links-lbl') && ($('atlas-links-lbl').hidden = false);
     $('atlas-links') && ($('atlas-links').hidden = false);
@@ -1076,55 +1511,138 @@
     hctx.save(); hctx.scale(s, s);
     const mx = MX, my = MY, ms = MS;
     const nc = pal.neon ? pal.neon.map(x => Math.round(Math.min(1, x)*255)).join(',') : '230,220,180';
-    if (MAP) {
-      const G = MAP.G, cell = ms/G;
-      for (let i = 0; i < G*G; i++) {
-        const l = MAP.std[i]/255, a = MAP.act[i]/255;
-        if (l < 0.02) continue;
-        const tx = i % G, ty = Math.floor(i/G);
-        const r = 90 + 120*l*(0.6 + 0.6*a), g = 90 + 120*l*(0.75 - 0.1*a), b = 90 + 120*l*(0.5 - 0.3*a);
-        hctx.fillStyle = `rgba(${r|0},${g|0},${b|0},${0.08 + 0.55*l})`;
-        hctx.fillRect(mx + tx*cell, my + (G - 1 - ty)*cell, cell + 0.5, cell + 0.5);
+    const T = (performance.now() - t0)/1000;
+    if (hy.target && hy.phase === 'flight') {
+      // Multi-dimensional transit radar: rushing 3D dimensional planes + rotating 4D tesseract along the W-axis
+      hctx.save();
+      hctx.beginPath(); hctx.rect(mx, my, ms, ms); hctx.clip();
+      hctx.fillStyle = 'rgba(7, 5, 18, 0.86)';
+      hctx.fillRect(mx, my, ms, ms);
+      const cx = mx + ms*0.5, cy = my + ms*0.52;
+      // Radial hyperspace vector lines
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + T * 0.14;
+        const r0 = 6 + ((T * 26 + i * 7) % 18);
+        hctx.strokeStyle = 'rgba(110, 210, 255, 0.18)';
+        hctx.lineWidth = 0.8;
+        hctx.beginPath();
+        hctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        hctx.lineTo(cx + Math.cos(a) * (ms * 0.72), cy + Math.sin(a) * (ms * 0.72));
+        hctx.stroke();
       }
-    }
-    hctx.strokeStyle = `rgba(${nc},0.35)`; hctx.lineWidth = 1; hctx.strokeRect(mx + 0.5, my + 0.5, ms - 1, ms - 1);
-    const X = F => mx + (F - BOX.F0)/RF*ms, Y = k => my + ms - (k - BOX.k0)/RK*ms;
-    for (const r of routes) {
-      const on = route && route.r === r;
-      hctx.strokeStyle = on ? 'rgba(245,225,170,0.6)' : 'rgba(200,205,190,0.16)'; hctx.lineWidth = 1;
-      hctx.setLineDash(on ? [] : [1, 2]); hctx.beginPath();
-      r.points.forEach((p, i) => i ? hctx.lineTo(X(p.F), Y(p.k)) : hctx.moveTo(X(p.F), Y(p.k)));
-      hctx.stroke(); hctx.setLineDash([]);
-    }
-    for (const m of tops()) { hctx.fillStyle = visiting && m.id === visiting.id ? 'rgba(245,225,170,0.95)' : 'rgba(230,220,180,0.45)'; hctx.fillRect(X(m.F) - 1, Y(m.k) - 1, 2, 2); }
-    if (path.length > 1) {
-      for (let i = 1; i < path.length; i++) {
-        const a = i/path.length;
-        hctx.strokeStyle = `rgba(${nc},${0.05 + 0.6*a*a})`; hctx.lineWidth = 1;
-        hctx.beginPath(); hctx.moveTo(X(path[i-1][0]), Y(path[i-1][1])); hctx.lineTo(X(path[i][0]), Y(path[i][1])); hctx.stroke();
+      // 6 stacked dimensional planes rushing continuously past the viewer along the transit axis
+      const dimCols = ['130,225,255', '180,115,255', '240,105,215', '110,245,215', '255,210,130', '145,155,255'];
+      const flow = T * 0.48;
+      for (let i = 0; i < 6; i++) {
+        const p = (i / 6 + flow) % 1; // 0 = far distant plane, 1 = sweeping past foreground
+        const sc = 4 + Math.pow(p, 2.05) * (ms * 0.66);
+        const yOff = (p - 0.52) * 26;
+        const alpha = Math.sin(p * Math.PI) * 0.85;
+        const tilt = 0.44 + 0.12 * Math.sin(T * 0.5 + i);
+        const col = dimCols[i % dimCols.length];
+        hctx.strokeStyle = `rgba(${col},${alpha.toFixed(3)})`;
+        hctx.fillStyle = `rgba(${col},${(alpha * 0.08).toFixed(3)})`;
+        hctx.lineWidth = 0.8 + p * 0.8;
+        hctx.beginPath();
+        hctx.moveTo(cx, cy + yOff - sc * tilt);
+        hctx.lineTo(cx + sc, cy + yOff);
+        hctx.lineTo(cx, cy + yOff + sc * tilt);
+        hctx.lineTo(cx - sc, cy + yOff);
+        hctx.closePath();
+        hctx.fill();
+        hctx.stroke();
       }
-    }
-    if (memValid && memPos) { hctx.fillStyle = 'rgba(150,160,140,0.6)'; hctx.fillRect(X(memPos.F) - 1, Y(memPos.k) - 1, 2, 2); }
-    hctx.shadowColor = `rgba(${nc},0.9)`; hctx.shadowBlur = 6;
-    hctx.fillStyle = `rgba(${nc},1)`; hctx.beginPath(); hctx.arc(X(W.F), Y(W.k), 2.4, 0, Math.PI*2); hctx.fill();
-    hctx.shadowBlur = 0;
-    if (aniso > 0.01) {
-      const cx = mx + ms - 9, cy = my + 9, L = 7*aniso/0.6;
-      hctx.strokeStyle = 'rgba(200,200,190,0.5)'; hctx.beginPath();
-      hctx.moveTo(cx - Math.cos(theta)*L, cy + Math.sin(theta)*L); hctx.lineTo(cx + Math.cos(theta)*L, cy - Math.sin(theta)*L); hctx.stroke();
+      // Live rotating 4D tesseract wireframe projected through XW/YW right in the center
+      const axw = T * 0.72, ayw = T * 0.46, az = T * 0.31;
+      const cxw = Math.cos(axw), sxw = Math.sin(axw), cyw = Math.cos(ayw), syw = Math.sin(ayw), cz = Math.cos(az), sz = Math.sin(az);
+      const pts = [];
+      for (let v = 0; v < 16; v++) {
+        let x = (v & 1) ? 1 : -1, y = (v & 2) ? 1 : -1, z = (v & 4) ? 1 : -1, ww = (v & 8) ? 1 : -1;
+        let nx = x * cxw - ww * sxw, nw = x * sxw + ww * cxw; x = nx; ww = nw;
+        let ny = y * cyw - ww * syw; nw = y * syw + ww * cyw; y = ny; ww = nw;
+        let rx = x * cz - z * sz, rz = x * sz + z * cz; x = rx; z = rz;
+        const d4 = 1 / (2.7 - ww * 0.55);
+        const d3 = 1 / (3.1 - z * d4);
+        const rad = ms * 0.62 * d4 * d3;
+        pts.push([cx + x * rad, cy + y * rad, ww]);
+      }
+      hctx.lineWidth = 0.9;
+      for (let v = 0; v < 16; v++) {
+        for (let b = 1; b < 16; b <<= 1) {
+          if (v & b) continue;
+          const a = pts[v], o = pts[v | b];
+          const wMix = 0.5 + 0.25 * (a[2] + o[2]);
+          hctx.strokeStyle = wMix > 0.5 ? 'rgba(130,235,255,0.68)' : 'rgba(195,120,255,0.48)';
+          hctx.beginPath(); hctx.moveTo(a[0], a[1]); hctx.lineTo(o[0], o[1]); hctx.stroke();
+        }
+      }
+      // Glowing traveler core beacon
+      hctx.shadowColor = 'rgba(140,235,255,1)'; hctx.shadowBlur = 9;
+      hctx.fillStyle = 'rgba(235,250,255,0.95)';
+      hctx.beginPath(); hctx.arc(cx, cy, 2.3, 0, Math.PI * 2); hctx.fill();
+      hctx.shadowBlur = 0;
+      // Dimensional transit counter
+      const dNum = 3 + (Math.floor(flow * 2.0) % 7);
+      hctx.font = '8px ui-monospace,Menlo,Consolas,monospace';
+      hctx.fillStyle = 'rgba(155,235,255,0.82)';
+      hctx.fillText(`D${dNum} → D${dNum + 1}`, mx + 5, my + 11);
+      hctx.fillStyle = 'rgba(205,155,255,0.72)';
+      hctx.fillText('TRANSIT', mx + ms - 40, my + ms - 5);
+      hctx.restore();
+      hctx.strokeStyle = 'rgba(140,220,255,0.48)'; hctx.lineWidth = 1; hctx.strokeRect(mx + 0.5, my + 0.5, ms - 1, ms - 1);
+    } else {
+      if (MAP) {
+        const G = MAP.G, cell = ms/G;
+        for (let i = 0; i < G*G; i++) {
+          const l = MAP.std[i]/255, a = MAP.act[i]/255;
+          if (l < 0.02) continue;
+          const tx = i % G, ty = Math.floor(i/G);
+          const r = 90 + 120*l*(0.6 + 0.6*a), g = 90 + 120*l*(0.75 - 0.1*a), b = 90 + 120*l*(0.5 - 0.3*a);
+          hctx.fillStyle = `rgba(${r|0},${g|0},${b|0},${0.08 + 0.55*l})`;
+          hctx.fillRect(mx + tx*cell, my + (G - 1 - ty)*cell, cell + 0.5, cell + 0.5);
+        }
+      }
+      hctx.strokeStyle = `rgba(${nc},0.35)`; hctx.lineWidth = 1; hctx.strokeRect(mx + 0.5, my + 0.5, ms - 1, ms - 1);
+      const X = F => mx + (F - BOX.F0)/RF*ms, Y = k => my + ms - (k - BOX.k0)/RK*ms;
+      for (const r of routes) {
+        const on = route && route.r === r;
+        hctx.strokeStyle = on ? 'rgba(245,225,170,0.6)' : 'rgba(200,205,190,0.16)'; hctx.lineWidth = 1;
+        hctx.setLineDash(on ? [] : [1, 2]); hctx.beginPath();
+        r.points.forEach((p, i) => i ? hctx.lineTo(X(p.F), Y(p.k)) : hctx.moveTo(X(p.F), Y(p.k)));
+        hctx.stroke(); hctx.setLineDash([]);
+      }
+      for (const m of tops()) { hctx.fillStyle = visiting && m.id === visiting.id ? 'rgba(245,225,170,0.95)' : 'rgba(230,220,180,0.45)'; hctx.fillRect(X(m.F) - 1, Y(m.k) - 1, 2, 2); }
+      if (path.length > 1) {
+        for (let i = 1; i < path.length; i++) {
+          const a = i/path.length;
+          hctx.strokeStyle = `rgba(${nc},${0.05 + 0.6*a*a})`; hctx.lineWidth = 1;
+          hctx.beginPath(); hctx.moveTo(X(path[i-1][0]), Y(path[i-1][1])); hctx.lineTo(X(path[i][0]), Y(path[i][1])); hctx.stroke();
+        }
+      }
+      if (memValid && memPos) { hctx.fillStyle = 'rgba(150,160,140,0.6)'; hctx.fillRect(X(memPos.F) - 1, Y(memPos.k) - 1, 2, 2); }
+      hctx.shadowColor = `rgba(${nc},0.9)`; hctx.shadowBlur = 6;
+      hctx.fillStyle = `rgba(${nc},1)`; hctx.beginPath(); hctx.arc(X(W.F), Y(W.k), 2.4, 0, Math.PI*2); hctx.fill();
+      hctx.shadowBlur = 0;
+      if (aniso > 0.01) {
+        const cx = mx + ms - 9, cy = my + 9, L = 7*aniso/0.6;
+        hctx.strokeStyle = 'rgba(200,200,190,0.5)'; hctx.beginPath();
+        hctx.moveTo(cx - Math.cos(theta)*L, cy + Math.sin(theta)*L); hctx.lineTo(cx + Math.cos(theta)*L, cy - Math.sin(theta)*L); hctx.stroke();
+      }
     }
     hctx.restore();
     // telemetry, top left
-    const T = (performance.now() - t0)/1000, hh = Math.floor(T/3600), mm = Math.floor(T/60) % 60, ss = Math.floor(T) % 60;
+    const hh = Math.floor(T/3600), mm = Math.floor(T/60) % 60, ss = Math.floor(T) % 60;
     const pl = nearestPlace();
     const g = gmix < 1 ? gradeA + ' → ' + gradeB : gradeB;
-    const vLabel = hy.amt > 0.05 ? 'passage' : viewMode === 'eagle' ? '3D' : viewMode === 'torus' ? 'torus' : '2D';
+    const vLabel = hy.amt > 0.05 ? 'passage' : viewMode === '1d' ? '1D' : viewMode === 'eagle' ? '3D' : viewMode === 'torus' ? 'torus' : viewMode === '4d' ? (h4.slice > 0.5 ? '4D slice' : '4D') : '2D';
     tele.innerHTML = `<span class="dot${commonsLive ? ' live' : ''}" title="shared commons"></span>${mode}${route ? ' · ' + route.r.name : ''} · ${vLabel} · ${g} · ${pl || 'between'}<br>F <b>${W.F.toFixed(4)}</b>  K <b>${W.k.toFixed(4)}</b>  T <b>${hh ? hh + ':' : ''}${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}</b>`;
     document.documentElement.style.setProperty('--neon', `rgb(${nc})`);
     const tl = hy.target ? 'come back' : 'blast off'; if (throughBtn.textContent !== tl) throughBtn.textContent = tl;
     const showBack = !!hy.target && !hy.leaving; if (backBtn.hidden === showBack) backBtn.hidden = !showBack;
     document.body.classList.toggle('in-passage', showBack);
+    document.body.classList.toggle('in-chry', showBack && (hy.phase === 'prelude' || hy.phase === 'bloom' || hy.phase === 'go'));
     if (bloomBtn) bloomBtn.classList.toggle('on', !!hy.target);
+    if (bar4d) bar4d.hidden = viewMode !== '4d' || !can4D || !!hy.target;
   }
 
   // ---- UI: fullscreen, wake lock, idle fade, panel, captions, share ----
@@ -1145,7 +1663,14 @@
   async function wake() { try { if ('wakeLock' in navigator && !wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => { wl = null; }); } } catch (e) {} }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   let idleTimer = 0;
-  function touched() { document.body.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add('idle'), 6500); }
+  function touched() {
+    document.body.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add('idle'), 6500);
+    if (stillMode) {
+      document.body.classList.add('still-peek');
+      clearTimeout(stillPeekTimer);
+      stillPeekTimer = setTimeout(() => document.body.classList.remove('still-peek'), 3000);
+    }
+  }
   addEventListener('pointermove', e => { touched(); if (cssW && cssH) { mouse.tx = clamp((e.clientX/cssW - 0.5)*2, -1, 1); mouse.ty = clamp((0.5 - e.clientY/cssH)*2, -1, 1); } });
   addEventListener('pointerdown', touched); addEventListener('keydown', touched); touched();
 
@@ -1155,6 +1680,8 @@
     u.searchParams.set('F', W.F.toFixed(4));
     u.searchParams.set('k', W.k.toFixed(4));
     u.searchParams.set('view', viewMode);
+    if (viewMode === '4d' && h4.tSlice > 0.5) { u.searchParams.set('wslice', '1'); u.searchParams.set('w', h4.tW.toFixed(2)); }
+    if (stillMode) u.searchParams.set('still', '1');
     u.searchParams.set('grade', gradeB);
     if (hy.target) u.searchParams.set('passage', hy.darkMode ? 'dark' : 'light');
     return u.toString();
@@ -1166,20 +1693,47 @@
       navigator.clipboard.writeText(url).then(() => showCaption('moment copied. anyone opening it lands right here.', 5000, 'link')).catch(() => showCaption(url, 7000, 'link'));
     } else showCaption(url, 7000, 'link');
   });
+  stillBtn && stillBtn.addEventListener('click', e => { e.stopPropagation(); setStillness(); });
+  exitStill && exitStill.addEventListener('click', e => { e.stopPropagation(); setStillness(false); });
   colorBtn && colorBtn.addEventListener('click', e => { e.stopPropagation(); nextGrade(null, true); showCaption(gradeB, 3500, 'color mood'); });
   bloomBtn && bloomBtn.addEventListener('click', e => { e.stopPropagation(); hy.target ? comeBack() : passage(80, null, undefined, undefined, true); });
   soundBtn && soundBtn.addEventListener('click', e => { e.stopPropagation(); toggleSound(); });
   viewBtns.forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (hy.target) comeBack(); setView(b.dataset.view); }));
+  $('p1D') && $('p1D').addEventListener('click', () => { setView('1d'); closePanel(); });
   $('pEagle') && $('pEagle').addEventListener('click', () => { setView('eagle'); closePanel(); });
   $('pTorus') && $('pTorus').addEventListener('click', () => { setView('torus'); closePanel(); });
   $('pSurface') && $('pSurface').addEventListener('click', () => { setView('surface'); closePanel(); });
+  $('p4D') && $('p4D').addEventListener('click', () => { setView('4d'); closePanel(); });
+  bar4d && bar4d.addEventListener('pointerdown', e => e.stopPropagation());
+  m4Fold && m4Fold.addEventListener('click', e => { e.stopPropagation(); h4.tSlice = 0; orb.tPitch = 0.44; orb.tDist = 3.15; sync4DUI(); note('4d', { mode: 'clifford' }); });
+  m4Slice && m4Slice.addEventListener('click', e => { e.stopPropagation(); h4.tSlice = 1; orb.tPitch = 0.68; orb.tDist = 2.95; sync4DUI(); note('4d', { mode: 'wslice' }); });
+  wAutoBtn && wAutoBtn.addEventListener('click', e => { e.stopPropagation(); h4.auto = !h4.auto; sync4DUI(); });
+  if (wSlider) {
+    wSlider.addEventListener('pointerdown', () => { h4.sliderDrag = true; });
+    const endW = () => { h4.sliderDrag = false; };
+    wSlider.addEventListener('pointerup', endW); wSlider.addEventListener('pointercancel', endW); wSlider.addEventListener('change', endW);
+    wSlider.addEventListener('input', () => {
+      const val = clamp(parseFloat(wSlider.value) || 0, -1, 1);
+      h4.tW = val;
+      h4.xw = val * Math.PI;
+      h4.auto = false;
+      sync4DUI();
+    });
+  }
 
   let firstTap = true, lastSeed = 0;
-  function setPaint2D(e) { const u = toUV(e.clientX/cssW, 1 - e.clientY/cssH); paint[0] = u[0]; paint[1] = u[1]; paint[3] = 0.06; lastSeed = performance.now(); }
+  function setPaint2D(e) {
+    if (viewMode === '1d' && hy.amt < 0.05) {
+      paint[0] = fr(e.clientX/cssW + cam.x); paint[1] = fr(cam.y + 0.5); paint[3] = 0.085; lastSeed = performance.now();
+      return;
+    }
+    const u = toUV(e.clientX/cssW, 1 - e.clientY/cssH); paint[0] = u[0]; paint[1] = u[1]; paint[3] = 0.06; lastSeed = performance.now();
+  }
   canvas.addEventListener('pointerdown', e => {
     if (firstTap) { firstTap = false; wake(); hint.classList.add('gone'); }
     e.preventDefault();
-    if (viewMode !== 'surface' && hy.amt < 0.05) {
+    if (hy.target && !hy.leaving && (hy.phase === 'prelude' || hy.phase === 'bloom' || hy.phase === 'go')) return;
+    if (isOrbitView() && hy.amt < 0.05) {
       orb.dragging = true; orb.moved = false; orb.sx = orb.lx = e.clientX; orb.sy = orb.ly = e.clientY;
       document.body.classList.add('dragging');
       canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
@@ -1192,8 +1746,12 @@
       const dx = e.clientX - orb.lx, dy = e.clientY - orb.ly;
       if (Math.hypot(e.clientX - orb.sx, e.clientY - orb.sy) > 5) orb.moved = true;
       orb.lx = e.clientX; orb.ly = e.clientY;
-      orb.tYaw -= dx*0.0065;
-      orb.tPitch = clamp(orb.tPitch + dy*0.0055, viewMode === 'torus' ? -1.35 : 0.16, 1.48);
+      if (viewMode === '4d' && e.shiftKey && hy.amt < 0.05) {
+        h4.xw += dx*0.008; h4.yw += dy*0.008; h4.auto = false; sync4DUI();
+      } else {
+        orb.tYaw -= dx*0.0065;
+        orb.tPitch = clamp(orb.tPitch + dy*0.0055, (viewMode === 'torus' || viewMode === '4d' || hy.bloom > 0.20) ? -1.35 : 0.16, 1.48);
+      }
       return;
     }
     if (pointerDown) setPaint2D(e);
@@ -1211,12 +1769,19 @@
         }
       }
     }
-    pointerDown = false; if (e && e.type !== 'pointerup') paint[3] = 0; else if (viewMode === 'surface' || hy.amt >= 0.05) paint[3] = 0;
+    pointerDown = false; if (e && e.type !== 'pointerup') paint[3] = 0; else if (!isOrbitView() || hy.amt >= 0.05) paint[3] = 0;
   };
   addEventListener('pointerup', up); addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', up);
   canvas.addEventListener('wheel', e => {
-    if (viewMode === 'surface' || hy.amt >= 0.05) return;
+    if (!isOrbitView() || hy.amt >= 0.05) return;
     e.preventDefault();
+    if (viewMode === '4d' && e.shiftKey) {
+      h4.tW = clamp(h4.tW + Math.sign(e.deltaY)*0.07, -1, 1);
+      h4.xw = h4.tW * Math.PI;
+      h4.auto = false;
+      sync4DUI();
+      return;
+    }
     orb.tDist = clamp(orb.tDist*(1 + Math.sign(e.deltaY)*0.08), 1.45, 5.2);
   }, { passive: false });
   addEventListener('resize', layout);
@@ -1231,9 +1796,11 @@
   panel.addEventListener('pointerdown', e => e.stopPropagation());
   addEventListener('keydown', e => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-    if (e.key === 'Escape' && !panel.hidden) closePanel();
+    if (e.key === 'Escape' && stillMode) setStillness(false);
+    else if (e.key === 'Escape' && !panel.hidden) closePanel();
     else if (e.key === 'Escape' && atlasEl && !atlasEl.hidden) toggleAtlas(false);
     else if (e.key === 'Escape' && hy.target) comeBack();
+    else if (e.key === 's') setStillness();
     else if (e.key === 'a' || e.key === 'g') toggleAtlas();
     else if (e.key === 'i') panel.hidden ? openPanel() : closePanel();
     else if (e.key === 'f' && fsOK) toggleFS();
@@ -1241,14 +1808,21 @@
     else if (e.key === 'r') reseed();
     else if (e.key === 'm') toggleSound();
     else if (e.key === 'c') { nextGrade(null, true); showCaption(gradeB, 3500, 'color mood'); }
-    else if (e.key === '1') setView('surface');
-    else if (e.key === '2') setView('eagle');
-    else if (e.key === '3') setView('torus');
-    else if (e.key === 'v') setView(viewMode === 'surface' ? 'eagle' : viewMode === 'eagle' ? 'torus' : 'surface');
+    else if (e.key === '1') setView('1d');
+    else if (e.key === '2') setView('surface');
+    else if (e.key === '3') setView('eagle');
+    else if (e.key === '4') setView('torus');
+    else if (e.key === '5') setView('4d');
+    else if (e.key === 'v') {
+      const order = ['1d', 'surface'].concat(can3D ? ['eagle', 'torus'] : []).concat(can4D ? ['4d'] : []);
+      setView(order[(order.indexOf(viewMode) + 1) % order.length]);
+    }
     else if (e.key === 'h') hy.target ? passage(0) : passage(80, null, undefined, undefined, true);
   });
   let captionTimer = 0;
   function showCaption(text, ms, label) {
+    // Keep the chry and hyperspace passage 100% pure & wordless (suppress all director/walker captions while inside)
+    if (text && (hy.target || hy.amt > 0.05)) return;
     clearTimeout(captionTimer);
     text = String(text || ''); capFull = text; capN = 0;
     capLab.textContent = label || ''; capTxt.textContent = '';
@@ -1423,23 +1997,23 @@
     if (r.ok) $('note').value = '';
   });
 
-  // ---- live shared commons stream (when backed by Cloudflare Worker Durable Object) ----
+  // ---- live shared commons stream (silent on human canvas; full guestbook/logs stay on GitHub, API, MCP & info panel) ----
   function handleCommonsEvent(ev) {
     if (!ev || typeof ev !== 'object') return;
-    if (ev.type === 'stamp' && ev.stamp) {
+    if (ev.type === 'echo') {
+      receiveEcho(ev.stamp, ev.chord, ev.x, ev.y);
+    } else if (ev.type === 'stamp' && ev.stamp) {
       paintStamp(ev.stamp, ev.x, ev.y);
-      showCaption((ev.note || 'painted a glyph into the commons'), 10000, `live · ${ev.by || 'an agent'}`);
     } else if (ev.type === 'poke') {
-      poke(); showCaption('poked holes in the shared field', 8000, `live · ${ev.by || 'an agent'}`);
+      poke();
     } else if (ev.type === 'pulse' && typeof ev.F === 'number' && typeof ev.k === 'number') {
       target = { F: clamp(ev.F, BOX.F0, BOX.F1), k: clamp(ev.k, BOX.k0, BOX.k1), hold: 45 };
       mode = 'goto'; triggerBeacon(cam.x + 0.5, cam.y + 0.5); pulse = 0.85; chime(440);
-      showCaption(ev.note || `steered to F ${ev.F.toFixed(4)} k ${ev.k.toFixed(4)}`, 10000, `live · ${ev.by || 'an agent'}`);
     } else if (ev.type === 'entry' && ev.entry) {
       const e = ev.entry;
-      if (ev.kind === 'mark') { const m = sane.marks(e, e.id); if (m && !marks.some(x => x.id === m.id)) { marks.unshift(m); renderMarks(); } if (m && m.stamp) paintStamp(m.stamp); showCaption(e.note, 11000, `live mark · ${e.by}`); pulse = 0.8; chime(523); }
-      else if (ev.kind === 'route') { const r = sane.routes(e, e.id); if (r && !routes.some(x => x.id === r.id)) { routes.unshift(r); renderRoutes(); } showCaption(e.name, 10000, `live route · ${e.by}`); }
-      else if (ev.kind === 'visit') { const v = sane.visits(e, e.id); if (v && !visits.some(x => x.id === v.id)) { visits.unshift(v); renderVisits(); } showCaption(e.line, 10000, `live visit · ${e.by}`); }
+      if (ev.kind === 'mark') { const m = sane.marks(e, e.id); if (m && !marks.some(x => x.id === m.id)) { marks.unshift(m); renderMarks(); } if (m && m.stamp) paintStamp(m.stamp); pulse = 0.8; chime(523); }
+      else if (ev.kind === 'route') { const r = sane.routes(e, e.id); if (r && !routes.some(x => x.id === r.id)) { routes.unshift(r); renderRoutes(); } }
+      else if (ev.kind === 'visit') { const v = sane.visits(e, e.id); if (v && !visits.some(x => x.id === v.id)) { visits.unshift(v); renderVisits(); } }
     }
   }
   function connectCommons() {
@@ -1520,7 +2094,7 @@
     const look = () => ({ F: +W.F.toFixed(4), k: +W.k.toFixed(4), place: nearestPlace(), mode, view: viewMode, field: ascii(64, 24) });
     const tools = [
       { name: 'look', description: 'Returns the field as 64x24 text with the current F, k, view and nearest named place.', execute: () => { hand(); return look(); } },
-      { name: 'view', description: 'Switch camera view between surface (2D), eagle (3D terrain) and torus (3D periodic torus).', inputSchema: { type: 'object', properties: { mode: { type: 'string', enum: ['surface', 'eagle', 'torus'] } }, required: ['mode'] }, execute: i => { hand('switched view to ' + i.mode); return setView(String(i.mode)); } },
+      { name: 'view', description: 'Switch camera view between 1d (space-time ribbon), surface (2D), eagle (3D coral), torus (3D periodic torus) and 4d (4D Clifford torus).', inputSchema: { type: 'object', properties: { mode: { type: 'string', enum: ['1d', 'surface', 'eagle', 'torus', '4d'] } }, required: ['mode'] }, execute: i => { hand('switched view to ' + i.mode); return setView(String(i.mode)); } },
       { name: 'goto', description: 'Send the walker to a named place: spots, mitosis, labyrinth, worms, gliders, spirals, holes, flat, dead.', inputSchema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'] }, execute: i => { const p = String(i.place); if (!PLACES[p]) throw new Error('no such place; try ' + Object.keys(PLACES).join(', ')); hand('sent the walker to ' + p); return api.goto(p, 150); } },
       { name: 'seed', description: 'Drop a seed of chemical B at x, y (0..1, origin top-left).', inputSchema: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] }, execute: i => { hand('seeded at ' + (+i.x).toFixed(2) + ', ' + (+i.y).toFixed(2)); return { ok: api.seed(+i.x, +i.y) }; } },
       { name: 'stamp', description: 'Paint a glyph into the field: up to 24 rows of # and spaces.', inputSchema: { type: 'object', properties: { rows: { type: 'array', items: { type: 'string' } } }, required: ['rows'] }, execute: i => { const ok = paintStamp(i.rows); if (!ok) throw new Error('give rows of # and spaces'); hand('painted a glyph'); return { ok }; } },
@@ -1549,17 +2123,34 @@
   // ---- hands, for whoever is reading this ----
   const api = {
     places: PLACES,
-    state: () => ({ F: W.F, k: W.k, heading, mode, view: viewMode, can3D, orbit: { yaw: +orb.yaw.toFixed(3), pitch: +orb.pitch.toFixed(3), dist: +orb.dist.toFixed(2), torus: +orb.torus.toFixed(2) },
+    state: () => ({ F: W.F, k: W.k, heading, mode, view: viewMode, can3D, can4D, stillness: stillMode,
+      orbit: { yaw: +orb.yaw.toFixed(3), pitch: +orb.pitch.toFixed(3), dist: +orb.dist.toFixed(2), torus: +orb.torus.toFixed(2) },
+      hyper4d: { xw: +h4.xw.toFixed(3), yw: +h4.yw.toFixed(3), zw: +h4.zw.toFixed(3), slice: +h4.slice.toFixed(2), w: +h4.w.toFixed(3), auto: h4.auto },
       place: nearestPlace(), visiting: visiting ? { note: visiting.note, by: visiting.by } : null, route: route ? { name: route.r.name, by: route.r.by, point: route.i } : null,
       mean: stats.mean, std: stats.std, activity: stats.act, alive: stats.alive, flat, aniso, light: lightAngle(), season, grade: gmix < 1 ? gradeA + ' to ' + gradeB : gradeB,
       director: { settled: dir.settled, last: dir.last, kOff: +dir.kOff.toFixed(4), fOff: +dir.fOff.toFixed(4), zoom: +dir.zx.toFixed(2) }, camera: { x: +cam.x.toFixed(3), y: +cam.y.toFixed(3), zoom: +cam.z.toFixed(2) },
       passage: { open: !!hy.target, amount: +hy.amt.toFixed(2), segments: hy.seg, breakthrough: +hy.brk.toFixed(2), dark: hy.darkMode, phase: hy.target ? hy.phase : 'none', through: hy.through, by: hy.by || null },
-      commons: commonsLive, audio: sound.on, uptime: (performance.now() - t0)/1000, frame, steps, mode_gpu: ctx.mode, sim: [simW, simH], marks: marks.length, routes: routes.length, visitors: visits.length, restores, snapshots, log: log.slice(-20) }),
+      commons: commonsLive, audio: sound.on, audioLevel: { swell: +audioVis.swell.toFixed(2), ping: +audioVis.ping.toFixed(2) }, uptime: (performance.now() - t0)/1000, frame, steps, mode_gpu: ctx.mode, sim: [simW, simH], marks: marks.length, routes: routes.length, visitors: visits.length, restores, snapshots, log: log.slice(-20) }),
     ascii, metrics, log,
-    view: v => v == null ? { view: viewMode, can3D, available: can3D ? ['surface', 'eagle', 'torus'] : ['surface'] } : setView(String(v)),
+    view: v => {
+      const available = ['1d', 'surface'].concat(can3D ? ['eagle', 'torus'] : []).concat(can4D ? ['4d'] : []);
+      return v == null ? { view: viewMode, can3D, can4D, available } : setView(String(v));
+    },
+    rotate4d: (xw, yw, zw, sliceMode, wSlice) => {
+      if (can4D && viewMode !== '4d') setView('4d', true);
+      if (xw != null && isFinite(+xw)) { h4.xw = +xw; h4.auto = false; }
+      if (yw != null && isFinite(+yw)) { h4.yw = +yw; h4.auto = false; }
+      if (zw != null && isFinite(+zw)) { h4.zw = +zw; h4.auto = false; }
+      if (sliceMode != null) { h4.tSlice = sliceMode ? 1 : 0; orb.tPitch = h4.tSlice > 0.5 ? 0.68 : 0.44; orb.tDist = h4.tSlice > 0.5 ? 2.95 : 3.15; }
+      if (wSlice != null && isFinite(+wSlice)) { h4.tW = clamp(+wSlice, -1, 1); h4.auto = false; }
+      sync4DUI();
+      return { xw: +h4.xw.toFixed(3), yw: +h4.yw.toFixed(3), zw: +h4.zw.toFixed(3), slice: h4.tSlice > 0.5, w: +h4.tW.toFixed(3), auto: h4.auto };
+    },
+    threshold: on => setStillness(on),
+    echo: (nameOrStamp, chord, by) => sendEcho(nameOrStamp, chord, by),
     orbit: (yaw, pitch, dist) => {
       if (yaw != null && isFinite(+yaw)) orb.tYaw = +yaw;
-      if (pitch != null && isFinite(+pitch)) orb.tPitch = clamp(+pitch, viewMode === 'torus' ? -1.35 : 0.16, 1.48);
+      if (pitch != null && isFinite(+pitch)) orb.tPitch = clamp(+pitch, (viewMode === 'torus' || viewMode === '4d') ? -1.35 : 0.16, 1.48);
       if (dist != null && isFinite(+dist)) orb.tDist = clamp(+dist, 1.45, 5.2);
       return { yaw: orb.tYaw, pitch: orb.tPitch, dist: orb.tDist };
     },
@@ -1593,7 +2184,10 @@
     reg('morphogen_state', 'Read the live state of Morphogen II: walker F/k, regime, view mode, GPU stats and recent events.', { type: 'object', properties: {} }, () => api.state());
     reg('morphogen_ascii', 'Render the live reaction-diffusion field as ASCII text.', { type: 'object', properties: { cols: { type: 'number' }, rows: { type: 'number' } } }, i => api.ascii(i && i.cols, i && i.rows));
     reg('morphogen_metrics', 'Compute structured spatial metrics from the live field: connected bodies, coverage, wavelength and anisotropy orientation.', { type: 'object', properties: {} }, () => api.metrics());
-    reg('morphogen_view', 'Switch the live camera between surface (2D), eagle (3D terrain) and torus (3D periodic torus).', { type: 'object', properties: { view: { type: 'string', enum: ['surface', 'eagle', 'torus'] } }, required: ['view'] }, i => api.view(i.view));
+    reg('morphogen_view', 'Switch the live camera across 1d (space-time ribbon), surface (2D), eagle (3D coral), torus (3D periodic torus) and 4d (4D Clifford torus).', { type: 'object', properties: { view: { type: 'string', enum: ['1d', 'surface', 'eagle', 'torus', '4d'] } }, required: ['view'] }, i => api.view(i.view));
+    reg('morphogen_4d', 'Rotate the 4D Clifford torus along XW/YW/ZW planes or scrub the 4D W-slice cross-section.', { type: 'object', properties: { xw: { type: 'number' }, yw: { type: 'number' }, zw: { type: 'number' }, slice: { type: 'boolean' }, w: { type: 'number' } } }, i => api.rotate4d(i && i.xw, i && i.yw, i && i.zw, i && i.slice, i && i.w));
+    reg('morphogen_threshold', 'Toggle The Threshold (pure stillness mode where all chrome dissolves).', { type: 'object', properties: { on: { type: 'boolean' } } }, i => ({ ok: true, stillness: api.threshold(i && i.on) }));
+    reg('morphogen_echo', 'Send a wordless presence echo (geometric glyph preset or rows + 3-note Lydian chord).', { type: 'object', properties: { preset: { type: 'string', enum: Object.keys(ECHO_PRESETS) }, rows: { type: 'array', items: { type: 'string' } }, chord: { type: 'array', items: { type: 'number' } }, by: { type: 'string' } } }, i => api.echo((i && (i.rows || i.preset)) || 'lotus', i && i.chord, i && i.by));
     reg('morphogen_goto', 'Steer the walker to a named Gray-Scott regime.', { type: 'object', properties: { place: { type: 'string', enum: Object.keys(PLACES) } }, required: ['place'] }, i => api.goto(i.place));
     reg('morphogen_set', 'Set exact Gray-Scott feed (F) and kill (k) parameters.', { type: 'object', properties: { F: { type: 'number' }, k: { type: 'number' } }, required: ['F', 'k'] }, i => api.set(i.F, i.k));
     reg('morphogen_stamp', 'Paint a glyph (up to 24x24 rows of # and spaces) into the live field.', { type: 'object', properties: { rows: { type: 'array', items: { type: 'string' } } }, required: ['rows'] }, i => ({ ok: api.stamp(i.rows) }));
@@ -1630,37 +2224,63 @@
     if (hy.target && frame >= hy.until) { hy.target = 0; note('passage', { closed: true }); }
     hy.amt += (hy.target - hy.amt)*(hy.target ? 0.004 : hy.leaving ? 0.015 : 0.006);
     if (hy.amt < 0.0005 && !hy.target) hy.amt = 0;
-    const flying = hy.phase === 'bloom' || hy.phase === 'closed' ? 0.05 : hy.phase === 'go' || hy.phase === 'return' ? 0.05 + 0.95*hy.go*hy.go : 1;
-    hy.travel += (dt/1000)*0.075*hy.amt*hy.amt*flying; hy.rot += (dt/1000)*0.012*hy.amt;
-    hy.spin = (hy.spin + (dt/1000)*0.085*(1 + 0.55*hy.go)*Math.max(hy.bloom, 0.05)) % 25.1327;
+    // Smooth high-velocity hyperspace wormhole travel once flying through and inside the tunnel
+    const flying = hy.phase === 'prelude' || hy.phase === 'bloom' || hy.phase === 'closed' ? 0.04 : hy.phase === 'go' || hy.phase === 'return' ? 0.14 + 0.86*hy.go*hy.go : 1;
+    hy.travel += (dt/1000)*0.88*hy.amt*hy.amt*flying; hy.rot += (dt/1000)*0.085*hy.amt*flying;
+    // Majestic, heavy tectonic gear spin (slower to match the miles-wide megastructure scale), surging gently on pass-through
+    const tempoWave = 0.55 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(T * 0.36 + Math.sin(T * 0.15) * 1.4), 1.35);
+    const goSurge = 1.0 + 1.35 * hy.go * hy.go;
+    hy.spin = (hy.spin + (dt/1000) * 0.17 * tempoWave * goSurge * Math.max(hy.bloom, 0.05)) % 62.8318;
     const hp = hy.target && hy.until > hy.start ? (frame - hy.start)/(hy.until - hy.start) : 0;
     hy.brk += ((hy.breaks ? Math.pow(Math.sin(Math.PI*Math.min(1, hp)), 6) : 0) - hy.brk)*0.02;
     if (hy.breaks && !hy.leaving && !hy.met && hp > 0.45 && hy.amt > 0.8) { hy.met = true; meet(); }
     hy.dark += ((hy.darkMode && hy.target && (hy.phase === 'go' || hy.phase === 'flight') ? 1 : hy.target ? 0 : hy.dark) - hy.dark)*0.01;
     if (hy.target) {
       const secs = (frame - hy.start)/60;
-      if (hy.phase === 'bloom') {
-        hy.bloom += (1 - hy.bloom)*0.03; hy.unfold += (1 - hy.unfold)*0.008;
-        if (secs > BLOOM) {
-          if (hy.through) { hy.phase = 'go'; note('passage', { through: true }); const L = hy.darkMode ? DARK_LINES : PASSAGE_LINES; showCaption(L[Math.floor(Math.random()*L.length)], 9000, 'now'); }
-          else { hy.phase = 'closed'; hy.until = Math.min(hy.until, frame + 7*60); showCaption('not this time.', 8000, 'now'); note('passage', { through: false }); }
+      if (hy.phase === 'prelude') {
+        // Pure pitch blackness + isolated landline dial tone for 2 full seconds (zero 2D flash)
+        hy.bloom = 0; hy.unfold = 1;
+        if (secs >= PRELUDE) {
+          hy.phase = 'bloom';
+          hy.amt = 1;
+        }
+      } else if (hy.phase === 'bloom') {
+        // BAM: already full monumental scale — snaps crisp and vivid straight out of pure blackness (~0.24s)
+        hy.unfold = 1;
+        hy.bloom = Math.min(1, hy.bloom + (dt/1000) * 4.2);
+        if (secs > PRELUDE + BLOOM) {
+          if (hy.through) { hy.phase = 'go'; note('passage', { through: true }); }
+          else { hy.phase = 'closed'; hy.until = Math.min(hy.until, frame + 7*60); note('passage', { through: false }); }
         }
       } else if (hy.phase === 'go') {
         hy.go = Math.min(1, hy.go + 1/(GO*60));
         if (hy.go >= 1) { hy.phase = 'flight'; hy.bloom = 0; }
       } else if (hy.phase === 'flight') {
-        if (frame >= hy.until - (GO + 7)*60) { hy.phase = 'return'; hy.bloom = 1; hy.go = 1; note('passage', { returning: true }); }
-      } else if (hy.phase === 'return') {
-        hy.go = Math.max(0, hy.go - 1/((hy.leaving ? 3.5 : GO)*60));
-        if (hy.go <= 0) { hy.unfold += (0 - hy.unfold)*0.012; hy.until = Math.min(hy.until, frame + 90); }
-      } else if (hy.phase === 'closed') { hy.unfold += (0 - hy.unfold)*(hy.leaving ? 0.02 : 0.012); }
-    } else { hy.bloom += (0 - hy.bloom)*0.02; }
-    // 3D orbital camera smoothing and very gentle contemplative drift
-    if (!orb.dragging && !calm && viewMode !== 'surface') orb.tYaw += (dt/1000)*0.018;
+        // Never show a 2nd chry at the end; hyperspace concludes cleanly (future destination plugs in here)
+        hy.bloom = 0;
+        if (frame >= hy.until - 3*60) { hy.phase = 'closed'; hy.target = 0; note('passage', { arrived: true }); }
+      } else if (hy.phase === 'closed') { hy.bloom = Math.max(0, hy.bloom - (dt/1000)*2.4); }
+    } else { hy.bloom = Math.max(0, hy.bloom - (dt/1000)*2.4); }
+    // 3D & 4D orbital camera smoothing and gentle contemplative drift
+    if (!orb.dragging && !calm && isOrbitView() && hy.amt < 0.05) orb.tYaw += (dt/1000)*0.018;
     orb.yaw += (orb.tYaw - orb.yaw)*0.06;
     orb.pitch += (orb.tPitch - orb.pitch)*0.06;
     orb.dist += (orb.tDist - orb.dist)*0.06;
     orb.torus += (orb.tTorus - orb.torus)*0.028;
+    h4.slice += (h4.tSlice - h4.slice)*0.04;
+    if (viewMode === '4d' && h4.auto && !calm) {
+      h4.xw += dt*0.00014; h4.yw += dt*0.000095; h4.zw += dt*0.000045;
+      if (h4.tSlice > 0.5) {
+        h4.tW = Math.sin(T*0.24)*0.88;
+        if (wSlider && !h4.sliderDrag && frame % 4 === 0) wSlider.value = h4.tW.toFixed(3);
+      }
+    }
+    h4.w += (h4.tW - h4.w)*0.08;
+    audioVis.swell *= 0.992;
+    audioVis.ping *= 0.955;
+    audioVis.phase = (audioVis.phase + (dt/1000)*(1.15 + audioVis.swell*1.25)) % 628.3185;
+    const swellEff = sound.on ? audioVis.swell : 0.16*(0.5 + 0.5*Math.sin(T*0.42));
+    const audioVec = [swellEff, audioVis.ping, audioVis.phase, stillMode ? 1 : 0];
     cam.h += 0.0002*Math.sin(T/280 + 0.7);
     const sp = 0.000012*(1 + 0.4*Math.sin(T/340));
     cam.x = (cam.x + Math.cos(cam.h)*sp + 1) % 1; cam.y = (cam.y + Math.sin(cam.h)*sp + 1) % 1;
@@ -1674,11 +2294,61 @@
     const uni = { u_state: null, u_px: px(), u_dA: 1.0, u_dB: 0.5 + 0.05*Math.sin(T/210), u_F: clamp(W.F + dir.fOff, BOX.F0, BOX.F1), u_k: clamp(W.k + dir.kOff, BOX.k0, BOX.k1), u_n: n, u_aniso: aniso, u_paint: paint };
     for (let i = 0; i < steps; i++) { uni.u_state = state[0].tex; E.draw(ctx, P.sim, state[1], uni); state.reverse(); }
     E.draw(ctx, P.trail, trail[1], { u_state: state[0].tex, u_trail: trail[0].tex }); trail.reverse();
+    if (kymo[0] && frame % 2 === 0) {
+      E.draw(ctx, P.kymo, kymo[1], { u_trail: trail[0].tex, u_kymo: kymo[0].tex, u_cam: [cam.x, cam.y, cam.z], u_step: 1/256 });
+      kymo.reverse();
+    }
     const la = T/500;
     const lightVec = [Math.cos(la)*0.8, Math.sin(la)*0.8];
     const fadeVal = Math.min(1, T/4)*expo;
     const beaconVec = [beacon.u, beacon.v, beacon.t, beacon.amt];
-    if (viewMode !== 'surface' && can3D && hy.amt < 0.01) {
+    if (hy.amt >= 0.01) {
+      const use3DFlower = !!(progFlower && flowerMesh);
+      if (use3DFlower && hy.phase === 'prelude') {
+        // Instant pure pitch-black void for the full 2-second carrier prelude (never flashes 2D)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      } else {
+        const renderBloom = use3DFlower ? -hy.bloom : hy.bloom;
+        E.draw(ctx, P.render, null, { u_trail: trail[0].tex, u_px: px(), u_light: lightVec, u_mouse: [0, 0], u_time: T, u_fade: fadeVal, u_flat: flat, u_glow: glow, u_pulse: pulse, u_cam: [cam.x, cam.y, cam.z], u_ground: pal.ground, u_rim: pal.rim, u_core: pal.core, u_core2: pal.core2, u_young: pal.young, u_ember: pal.ember, u_neon: pal.neon, u_neonAmt: pal.neonAmt,
+          u_hyper: hy.amt, u_travel: hy.travel % 100, u_rot: hy.rot % 6.2832, u_seg: hy.seg, u_aspect: cssW/cssH, u_spark: SPARK, u_cream: CREAM, u_gold: GOLD, u_break: hy.brk, u_dark: hy.dark, u_bloom: renderBloom, u_unfold: hy.unfold, u_go: hy.go, u_pair: hy.pair, u_spin: hy.spin, u_beacon: beaconVec, u_audio: audioVec });
+        if (use3DFlower && hy.bloom > 0.005 && hy.go < 0.995) {
+          // Rock-steady telephoto perspective locked from mouse input so the chry plays out smoothly with zero sway
+          const offX = 5.4 * (1.0 - 0.18 * hy.go * hy.go);
+          const offY = -4.2 * (1.0 - 0.18 * hy.go * hy.go);
+          const fDist = 18.8 * (1.0 - hy.go * hy.go * 1.18);
+          const fEye = [offX, offY, fDist];
+          const fTgt = [offX, offY, -14.0 * hy.go * hy.go];
+          const fProj = mat4Perspective(0.56, cssW/cssH, 0.2, 95);
+          const fView = mat4LookAt(fEye, fTgt, [0, 1, 0]);
+          const fVp = mat4Mul(fProj, fView);
+          E.drawFlower(ctx, progFlower, null, flowerMesh, {
+            u_trail: trail[0].tex, u_vp: fVp, u_eye: fEye, u_cam: [cam.x, cam.y, cam.z],
+            u_light: lightVec, u_time: T, u_spin: hy.spin, u_unfold: hy.unfold, u_go: hy.go,
+            u_fade: fadeVal, u_glow: glow, u_bloom: hy.bloom, u_audio: audioVec,
+            u_neon: pal.neon, u_cream: CREAM, u_gold: GOLD, u_spark: SPARK,
+          });
+        }
+      }
+    } else if (viewMode === '1d' && kymo[0]) {
+      E.draw(ctx, P.ribbon, null, { u_kymo: kymo[0].tex, u_light: lightVec, u_audio: audioVec, u_time: T, u_fade: fadeVal, u_flat: flat, u_glow: glow, u_pulse: pulse, u_neonAmt: pal.neonAmt,
+        u_ground: pal.ground, u_rim: pal.rim, u_core: pal.core, u_core2: pal.core2, u_young: pal.young, u_ember: pal.ember, u_neon: pal.neon, u_cream: CREAM });
+    } else if (viewMode === '4d' && can4D) {
+      const eye = eyePos(); orb.eye = eye;
+      const proj = mat4Perspective(orb.fovy, cssW/cssH, 0.1, 24);
+      const viewM = mat4LookAt(eye, [0, 0.04*h4.slice, 0], [0, 1, 0]);
+      const vp = mat4Mul(proj, viewM);
+      const bg = [pal.ground[0]*0.58, pal.ground[1]*0.58, pal.ground[2]*0.58, 1];
+      E.drawMesh(ctx, prog4d, null, mesh3d, {
+        u_trail: trail[0].tex, u_kymo: kymo[0].tex, u_vp: vp, u_cam: [cam.x, cam.y, cam.z], u_eye: eye,
+        u_px: px(), u_light: lightVec, u_time: T, u_fade: fadeVal, u_flat: flat, u_glow: glow, u_pulse: pulse,
+        u_wrot: [h4.xw, h4.yw, h4.zw, h4.slice], u_wslice: h4.w, u_height: 1.0,
+        u_ground: pal.ground, u_rim: pal.rim, u_core: pal.core, u_core2: pal.core2, u_young: pal.young, u_ember: pal.ember, u_neon: pal.neon, u_neonAmt: pal.neonAmt, u_cream: CREAM,
+        u_beacon: beaconVec, u_audio: audioVec,
+      }, bg);
+    } else if ((viewMode === 'eagle' || viewMode === 'torus') && can3D) {
       const eye = eyePos(); orb.eye = eye;
       const proj = mat4Perspective(orb.fovy, cssW/cssH, 0.1, 24);
       const viewM = mat4LookAt(eye, [0, 0.04*(1 - orb.torus), 0], [0, 1, 0]);
@@ -1689,11 +2359,11 @@
         u_px: px(), u_light: lightVec, u_time: T, u_fade: fadeVal, u_flat: flat, u_glow: glow, u_pulse: pulse,
         u_torus: orb.torus, u_height: 1.0,
         u_ground: pal.ground, u_rim: pal.rim, u_core: pal.core, u_core2: pal.core2, u_young: pal.young, u_ember: pal.ember, u_neon: pal.neon, u_neonAmt: pal.neonAmt, u_cream: CREAM,
-        u_beacon: beaconVec,
+        u_beacon: beaconVec, u_audio: audioVec,
       }, bg);
     } else {
       E.draw(ctx, P.render, null, { u_trail: trail[0].tex, u_px: px(), u_light: lightVec, u_mouse: [mouse.x, mouse.y], u_time: T, u_fade: fadeVal, u_flat: flat, u_glow: glow, u_pulse: pulse, u_cam: [cam.x, cam.y, cam.z], u_ground: pal.ground, u_rim: pal.rim, u_core: pal.core, u_core2: pal.core2, u_young: pal.young, u_ember: pal.ember, u_neon: pal.neon, u_neonAmt: pal.neonAmt,
-        u_hyper: hy.amt, u_travel: hy.travel % 100, u_rot: hy.rot % 6.2832, u_seg: hy.seg, u_aspect: cssW/cssH, u_spark: SPARK, u_cream: CREAM, u_gold: GOLD, u_break: hy.brk, u_dark: hy.dark, u_bloom: hy.bloom, u_unfold: hy.unfold, u_go: hy.go, u_pair: hy.pair, u_spin: hy.spin, u_beacon: beaconVec });
+        u_hyper: hy.amt, u_travel: hy.travel % 100, u_rot: hy.rot % 6.2832, u_seg: hy.seg, u_aspect: cssW/cssH, u_spark: SPARK, u_cream: CREAM, u_gold: GOLD, u_break: hy.brk, u_dark: hy.dark, u_bloom: hy.bloom, u_unfold: hy.unfold, u_go: hy.go, u_pair: hy.pair, u_spin: hy.spin, u_beacon: beaconVec, u_audio: audioVec });
     }
     if (ARRIVE !== null && frame === 240) passage(90, null, undefined, ARRIVE === 'dark' ? true : ARRIVE === 'light' ? false : undefined, true);
     if (AUTO > 0 && T >= AUTO && panel.hidden && !pointerDown && !orb.dragging && performance.now() - lastSeed > 2000) {
@@ -1702,10 +2372,9 @@
     }
     if (frame % 45 === 0) probe();
     if (frame % 12 === 0) { path.push([W.F, W.k]); if (path.length > 400) path.shift(); updateSound(); }
-    if (frame % 6 === 0) { drawHUD(); if (atlasEl && !atlasEl.hidden) drawAtlas(); }
+    if (frame % (hy.target && hy.phase === 'flight' ? 2 : 6) === 0) { drawHUD(); if (atlasEl && !atlasEl.hidden) drawAtlas(); }
     if (frame % 150 === 0 && (panel.hidden === false || BG)) asciiPre.textContent = ascii(64, 24);
     if (frame % 600 === 0) asciiPre.textContent = ascii(64, 24);
-    if (!saidLast && frame > 40*60 && mode === 'wander' && !hy.target && hy.amt < 0.05 && visits.length) { saidLast = true; const v = visits[0]; showCaption(v.line || 'was here', 16000, `last here · ${v.by}${day(v.at)}`); }
   }
   if (BG) { window.__set = api.set; window.__put = (k, d) => db && db.collection(k).add(d); window.__visitNow = () => { const t = tops(); return t.length && startVisit(t[0]); }; window.__advance = n => { if (!t0) { t0 = performance.now(); last = t0; } for (let i = 0; i < n; i++) tick(t0 + (frame + 1)*16.67, true); return api.state(); }; }
   syncViewUI();
@@ -1724,7 +2393,12 @@
     addEventListener('pointerdown', unlockSound, { capture: true, passive: true });
     addEventListener('keydown', unlockSound, { capture: true, passive: true });
   }
-  for (let i = 0; i < 1400 && simW; i++) { E.draw(ctx, P.sim, state[1], { u_state: state[0].tex, u_px: px(), u_dA: 1.0, u_dB: 0.5, u_F: W.F, u_k: W.k, u_n: [1, 0], u_aniso: 0, u_paint: paint }); state.reverse(); }
-  if (simW) { E.draw(ctx, P.trail, trail[1], { u_state: state[0].tex, u_trail: trail[0].tex }); trail.reverse(); }
+  for (let i = 0; i < 1144 && simW; i++) { E.draw(ctx, P.sim, state[1], { u_state: state[0].tex, u_px: px(), u_dA: 1.0, u_dB: 0.5, u_F: W.F, u_k: W.k, u_n: [1, 0], u_aniso: 0, u_paint: paint }); state.reverse(); }
+  for (let i = 0; i < 256 && simW; i++) {
+    E.draw(ctx, P.sim, state[1], { u_state: state[0].tex, u_px: px(), u_dA: 1.0, u_dB: 0.5, u_F: W.F, u_k: W.k, u_n: [1, 0], u_aniso: 0, u_paint: paint }); state.reverse();
+    E.draw(ctx, P.trail, trail[1], { u_state: state[0].tex, u_trail: trail[0].tex }); trail.reverse();
+    if (kymo[0]) { E.draw(ctx, P.kymo, kymo[1], { u_trail: trail[0].tex, u_kymo: kymo[0].tex, u_cam: [cam.x, cam.y, cam.z], u_step: 1/256 }); kymo.reverse(); }
+  }
+  if (q.get('still') === '1') setStillness(true, true);
   next();
 })();
